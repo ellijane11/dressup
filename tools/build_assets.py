@@ -1,0 +1,438 @@
+"""Build web-app assets from extracted stickers + raw sheets.
+
+Usage: python build_assets.py <stickers_dir> <raw_dir> <doll_dir> <app_dir>
+Writes <app_dir>/assets/*.webp|png and <app_dir>/items.js (window.ITEMS, window.DOLL).
+Placement is in doll pixel space (doll.png, 756x1344): cx, cy = centre, w = width, rot = degrees.
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+
+STK, RAW, DOLLD, APP = map(Path, sys.argv[1:5])
+ASSETS = APP / "assets"
+ASSETS.mkdir(parents=True, exist_ok=True)
+
+# ---------------------------------------------------------------- doll landmarks (doll.png px)
+D = {
+    "W": 756, "H": 1344,
+    "face_cx": 403, "eyes": [(333, 191), (468, 191)],
+    "ears": [(284, 205), (522, 205)], "lobes": [(287, 240), (521, 240)],
+    "nose": (402, 243), "neck_top": 300, "collar": 345,
+    "waist_y": 535, "feet_y": 1336, "wrists": [(176, 628), (590, 636)], "hands": [(118, 684), (630, 694)],
+}
+
+
+def load(fn):
+    return np.asarray(Image.open(STK / fn).convert("RGBA")).copy()
+
+
+def save(arr, name, quality=90):
+    im = Image.fromarray(arr, "RGBA")
+    a = arr[..., 3]
+    nz = np.argwhere(a > 8)
+    (y0, x0), (y1, x1) = nz.min(0), nz.max(0) + 1
+    im = im.crop((x0, y0, x1, y1))
+    im.save(ASSETS / f"{name}.webp", "WEBP", quality=quality, method=6)
+    return im.size
+
+
+def chans(a):
+    r, g, b = (a[..., i].astype(int) for i in range(3))
+    mn = np.minimum(np.minimum(r, g), b)
+    mx = np.maximum(np.maximum(r, g), b)
+    return r, g, b, mn, mx
+
+
+# ---------------------------------------------------------------- fixes
+def remove_enclosed_white(a, min_area=120, thresh=228):
+    r, g, b, mn, mx = chans(a)
+    w = (a[..., 3] > 0) & (mn > thresh) & (mx - mn < 22)
+    lab, n = ndi.label(w)
+    sizes = ndi.sum(w, lab, range(1, n + 1))
+    kill = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= min_area])
+    kill = ndi.binary_dilation(kill, iterations=1) & (mn > 200) & (mx - mn < 40)
+    a[..., 3][kill] = 0
+    return a
+
+
+def skin_like(a):
+    r, g, b, mn, mx = chans(a)
+    return (a[..., 3] > 0) & (r > 205) & (g > 150) & (b > 130) & (r - b > 22) & (r - g > 8) & (r - g < 75)
+
+
+def hair_ears(a):
+    """Return list of ear components (cx, cy, area) and a removal mask."""
+    sk = skin_like(a)
+    sk = ndi.binary_opening(sk, iterations=1)
+    lab, n = ndi.label(sk)
+    h, w = sk.shape
+    comps = []
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        area = int((lab[sl] == i).sum())
+        if area < 40:
+            continue
+        cy, cx = ndi.center_of_mass(lab == i)
+        if cy > h * 0.75:
+            continue
+        comps.append((cx, cy, area, i))
+    left = [c for c in comps if c[0] < w * 0.45]
+    right = [c for c in comps if c[0] > w * 0.55]
+    ears = []
+    if left and right:
+        L = max(left, key=lambda c: c[2])
+        R = max(right, key=lambda c: c[2])
+        if abs(L[1] - R[1]) < h * 0.12:
+            ears = [L, R]
+    mask = np.isin(lab, [c[3] for c in comps])
+    mask = ndi.binary_dilation(mask, iterations=1) & (chans(a)[0] > 150)
+    return ears, mask
+
+
+def face_hole(a):
+    """Max horizontal transparent gap around the centre column in the upper part of the hair."""
+    A = a[..., 3] > 100
+    h, w = A.shape
+    cx = w // 2
+    rows = np.nonzero(A[:, cx])[0]
+    if len(rows) == 0:
+        return None
+    y = rows[0]
+    while y < h and A[y, cx]:
+        y += 1
+    top = y
+    best = (0, top)
+    for yy in range(top, min(h, top + int(w * 0.75))):
+        if A[yy, cx]:
+            continue
+        L = np.nonzero(A[yy, :cx])[0]
+        R = np.nonzero(A[yy, cx:])[0]
+        if len(L) == 0 or len(R) == 0:
+            continue
+        gap = (cx + R[0]) - L[-1]
+        if gap > best[0]:
+            best = (gap, yy, (cx + R[0] + L[-1]) / 2)
+    return {"top": top, "gap": best[0], "row": best[1], "cx": best[2] if len(best) > 2 else cx}
+
+
+def lens_alpha(a, seeds_frac=((0.27, 0.52), (0.73, 0.52))):
+    """Make lenses translucent. Region-grow from lens centres over low-gradient pixels."""
+    r, g, b, mn, mx = chans(a)
+    lum = 0.3 * r + 0.59 * g + 0.11 * b
+    sm = ndi.gaussian_filter(lum, 1.0)
+    grad = np.hypot(ndi.sobel(sm, 0), ndi.sobel(sm, 1))
+    A = a[..., 3] > 100
+    h, w = A.shape
+    flat = A & (grad < 55)
+    lab, n = ndi.label(flat)
+    lens = np.zeros_like(A)
+    total = A.sum()
+    xs_grid = np.arange(w)[None, :].repeat(h, 0)
+    for side, (fx, fy) in enumerate(seeds_frac):
+        half = (xs_grid < w / 2) if side == 0 else (xs_grid >= w / 2)
+        # several seeds around the expected lens centre; keep every sizeable flat region hit
+        for ox in (-0.07, -0.035, 0, 0.035, 0.07):
+            for oy in (-0.18, -0.09, 0, 0.09, 0.18):
+                sx, sy = int(w * (fx + ox)), int(h * (fy + oy))
+                if not (0 <= sx < w and 0 <= sy < h):
+                    continue
+                i = lab[sy, sx]
+                if i == 0:
+                    continue
+                comp = lab == i
+                if comp.sum() < 0.012 * total or comp.sum() > 0.85 * total:
+                    continue
+                lens |= comp & half
+    # leftover enclosed sticker-white (e.g. between double bridges) becomes clear lens too
+    _, _, _, mn_, mx_ = chans(a)
+    wh = A & (mn_ > 225) & (mx_ - mn_ < 20)
+    wl, wn = ndi.label(wh)
+    for i, sz in enumerate(ndi.sum(wh, wl, range(1, wn + 1)), 1):
+        if sz > 25:
+            lens |= wl == i
+    # lens streaks / highlights split regions: close + fill holes, then grow to the frame edge
+    lens = ndi.binary_fill_holes(ndi.binary_closing(lens, iterations=3))
+    lens = ndi.binary_dilation(lens, iterations=2) & A & (grad < 120)
+    lens = ndi.binary_fill_holes(lens)
+    if lens.sum() == 0:
+        return a, lens
+    L = lum[lens]
+    med = np.median(L)
+    # darker tint -> more opaque, but always see-through; highlights stay brighter
+    base_alpha = np.clip(0.16 + (255 - lum) / 255 * 0.42, 0.14, 0.58)
+    highlight = lum > med + 18
+    alpha = np.where(highlight, np.clip(base_alpha + 0.25, 0, 0.8), base_alpha)
+    a[..., 3] = np.where(lens, (alpha * a[..., 3]).astype(np.uint8), a[..., 3])
+    return a, lens
+
+
+def split_pair(a):
+    A = a[..., 3] > 60
+    lab, n = ndi.label(ndi.binary_closing(A, iterations=2))
+    sizes = ndi.sum(A, lab, range(1, n + 1))
+    order = np.argsort(sizes)[::-1][:2] + 1
+    parts = []
+    for i in order:
+        m = ndi.binary_dilation(lab == i, iterations=2)
+        p = a.copy()
+        p[..., 3] = np.where(m, p[..., 3], 0)
+        cx = ndi.center_of_mass(lab == i)[1]
+        parts.append((cx, p))
+    parts.sort(key=lambda t: t[0])
+    return parts[0][1], parts[1][1]
+
+
+# ---------------------------------------------------------------- catalogue
+ITEMS = []
+
+
+def add(id_, name, cat, sub, slot, src, fit, tags, z, **extra):
+    ITEMS.append({"id": id_, "name": name, "cat": cat, "sub": sub, "slot": slot, "src": src, "fit": fit, "tags": tags, "z": z, **extra})
+
+
+def box_fit(size, cx, top, w):
+    iw, ih = size
+    h = w * ih / iw
+    return {"cx": cx, "cy": top + h / 2, "w": w, "rot": 0}
+
+
+Z = {"shoes": 8, "bottom": 10, "top": 20, "waist": 24, "bangles": 26, "necklace": 30, "choker": 31, "hair": 16,
+     "earrings": 45, "nose": 46, "glasses": 50, "hairacc": 55, "bag": 60, "prop": 62}
+
+# ---- tops
+for fn, id_, name, tags in [("4_01.png", "halter-blue", "Indigo Halter", ["party", "brunch", "college", "street"]),
+                            ("4_02.png", "halter-red", "Maroon Halter", ["party", "festive", "brunch", "garden"])]:
+    a = remove_enclosed_white(load(fn), min_area=60, thresh=222)
+    size = save(a, id_)
+    add(id_, name, "dresses", "Tops", "top", id_, box_fit(size, 400, 286, 214), tags, Z["top"])
+a = load("4_05.png")
+size = save(a, "kurti-indigo")
+add("kurti-indigo", "Indigo Kurti", "dresses", "Tops", "top", "kurti-indigo", box_fit(size, 397, 326, 212),
+    ["festive", "temple", "college", "brunch"], Z["top"])
+
+# ---- bottoms
+size = save(load("4_15.png"), "jeans-wide")
+add("jeans-wide", "Wide-leg Jeans", "dresses", "Bottoms", "bottom", "jeans-wide", box_fit(size, 378, 528, 300),
+    ["college", "street", "beach", "brunch"], Z["bottom"])
+size = save(load("4_16.png"), "skirt-cream")
+add("skirt-cream", "Cream Palazzo", "dresses", "Bottoms", "bottom", "skirt-cream", box_fit(size, 378, 526, 420),
+    ["festive", "temple", "garden", "beach"], Z["bottom"])
+
+# ---- shoes
+for fn, id_, name in [("4_21.png", "kolhapuri-tan", "Tan Kolhapuris"), ("4_24.png", "kolhapuri-navy", "Navy Kolhapuris")]:
+    size = save(load(fn), id_)
+    add(id_, name, "accessories", "Shoes", "shoes", id_, {"cx": 362, "cy": 1276, "w": 222, "rot": 0},
+        ["festive", "temple", "beach", "college", "street", "garden", "brunch"], Z["shoes"])
+
+# ---- earrings (pairs -> left/right images)
+def add_earrings(id_, name, left, right, w, tags):
+    sl = save(left, id_ + "-l")
+    sr = save(right, id_ + "-r")
+    hl = w * sl[1] / sl[0]
+    hr = w * sr[1] / sr[0]
+    (lx, ly), (rx, ry) = D["lobes"]
+    add(id_, name, "accessories", "Earrings", "earrings", id_ + "-l",
+        {"cx": lx, "cy": ly + hl / 2 - 6, "w": w, "rot": 0}, tags, Z["earrings"],
+        pair={"src": id_ + "-r", "fit": {"cx": rx, "cy": ry + hr / 2 - 6, "w": w, "rot": 0}})
+
+
+l, r = split_pair(load("4_03.png"))
+add_earrings("jhumka-temple", "Temple Jhumkas", l, r, 44, ["festive", "temple"])
+l, r = split_pair(load("4_09.png"))
+add_earrings("jhumka-hoop", "Hoop Jhumkas", l, r, 40, ["festive", "temple", "street"])
+add_earrings("jhumka-silver", "Silver Jhumkas", load("4_19.png"), load("4_20.png"), 40, ["festive", "temple", "garden"])
+
+# ---- neck / body jewellery
+size = save(load("4_08.png"), "necklace-layered")
+add("necklace-layered", "Layered Necklace", "accessories", "Necklaces", "necklace", "necklace-layered",
+    box_fit(size, 404, 306, 180), ["festive", "temple"], Z["necklace"])
+size = save(load("4_10.png"), "choker-silver")
+add("choker-silver", "Silver Choker", "accessories", "Necklaces", "choker", "choker-silver",
+    box_fit(size, 401, 318, 96), ["festive", "temple", "party"], Z["choker"])
+a = remove_enclosed_white(load("4_22.png"), min_area=40, thresh=226)
+size = save(a, "waist-chain")
+add("waist-chain", "Waist Chain", "accessories", "Body jewellery", "waist", "waist-chain",
+    box_fit(size, 392, 520, 196), ["festive", "beach", "party"], Z["waist"])
+size = save(load("4_18.png"), "nose-ring")
+add("nose-ring", "Nose Ring", "accessories", "Body jewellery", "nose", "nose-ring",
+    {"cx": 393, "cy": 249, "w": 13, "rot": 0}, ["festive", "temple"], Z["nose"])
+
+# ---- bangles (worn on both wrists)
+for fn, id_, name, w in [("4_11.png", "bangles-navy", "Navy Bangles", 62), ("4_14.png", "bangles-indigo", "Indigo Bangles", 62),
+                         ("4_12.png", "bangles-silver", "Silver Bangle Stack", 78)]:
+    size = save(load(fn), id_)
+    (lx, ly), (rx, ry) = D["wrists"]
+    add(id_, name, "accessories", "Bangles", "bangles", id_, {"cx": lx, "cy": ly, "w": w, "rot": 24},
+        ["festive", "temple", "party"], Z["bangles"], pair={"src": id_, "fit": {"cx": rx, "cy": ry, "w": w, "rot": -22}})
+
+# ---- bag / prop / hair accessories
+size = save(load("4_13.png"), "bag-mirror")
+add("bag-mirror", "Mirror-work Bag", "accessories", "Bags", "bag", "bag-mirror", {"cx": 612, "cy": 690, "w": 150, "rot": 0},
+    ["festive", "college", "street", "brunch"], Z["bag"])
+size = save(load("4_23.png"), "soda")
+add("soda", "Mango Soda", "accessories", "Fun", "prop", "soda", {"cx": 122, "cy": 662, "w": 40, "rot": -8},
+    ["beach", "college", "street", "brunch"], Z["prop"])
+size = save(load("4_04.png"), "clip-flower")
+add("clip-flower", "Navy Flower Clip", "accessories", "Hair flowers", "hairacc", "clip-flower",
+    {"cx": 318, "cy": 82, "w": 80, "rot": -18}, ["college", "brunch", "garden", "party"], Z["hairacc"])
+
+# ---- flowers from 8.jpg
+fl = np.asarray(Image.open(RAW / "8.jpg").convert("RGB")).astype(int)
+r, g, b = fl[..., 0], fl[..., 1], fl[..., 2]
+mn = np.minimum(np.minimum(r, g), b)
+mx = np.maximum(np.maximum(r, g), b)
+wh = (mn > 228) & (mx - mn < 26)
+seed = np.zeros_like(wh)
+seed[0, :] = seed[-1, :] = seed[:, 0] = seed[:, -1] = True
+bgm = ndi.binary_propagation(seed & wh, mask=wh)
+fg = ndi.binary_opening(~bgm, iterations=1)
+lab, n = ndi.label(fg)
+comps = []
+for i, sl in enumerate(ndi.find_objects(lab), 1):
+    area = (lab[sl] == i).sum()
+    if area > 3000:
+        comps.append((sl, i))
+comps.sort(key=lambda c: ((c[0][0].start + c[0][0].stop) // 2 // 200, c[0][1].start))
+FLOWER_NAMES = ["Crimson Lily", "Wine Lily", "Scarlet Lily", "Red Hibiscus", "Coral Lily", "Pink Hibiscus",
+                "Rose Lily", "Blush Hibiscus", "Stargazer Lily", "Sunny Plumeria", "Tiger Lily", "Cream Plumeria",
+                "Blue Lily", "Periwinkle Bloom", "Twilight Lily"]
+for k, (sl, i) in enumerate(comps[:15]):
+    m = ndi.binary_fill_holes(lab == i)[sl]
+    crop = fl[sl].astype(np.uint8)
+    al = m.astype(float)
+    rim = m & ~ndi.binary_erosion(m, iterations=2)
+    cmn = crop.min(axis=2).astype(float)
+    al[rim] = np.minimum(al[rim], np.clip((250 - cmn) / 50, 0.2, 1)[rim])
+    arr = np.dstack([crop, (al * 255).astype(np.uint8)])
+    id_ = f"flower-{k + 1:02d}"
+    save(arr, id_)
+    add(id_, FLOWER_NAMES[k] if k < len(FLOWER_NAMES) else f"Flower {k+1}", "accessories", "Hair flowers", "hairacc", id_,
+        {"cx": 316, "cy": 86, "w": 92, "rot": -12}, ["garden", "beach", "festive", "temple"], Z["hairacc"])
+
+# ---- glasses
+GLASSES = [("5_00.png", "Round Noir", ["street", "beach"]), ("5_01.png", "Gold Round Specs", ["college", "brunch"]),
+           ("5_03.png", "Tortoise Cat-eye", ["beach", "brunch", "garden"]), ("5_04.png", "Smoke Ovals", ["street", "party"]),
+           ("5_05.png", "Heart Shades", ["party", "beach", "garden"]), ("5_06.png", "Tortoise Squares", ["college"]),
+           ("5_07.png", "Aviators", ["street", "beach"]), ("5_08.png", "Teal Rounds", ["beach", "party"]),
+           ("5_09.png", "Hexagon Specs", ["college", "brunch"]), ("5_10.png", "Ruby Cat-eye", ["party", "garden", "college"]),
+           ("5_11.png", "Honey Rounds", ["beach", "brunch"]), ("5_12.png", "Lilac Ovals", ["party", "beach", "street"]),
+           ("4_06.png", "Slim Noir Ovals", ["street", "beach"]), ("4_07.png", "Mini Smoke Shades", ["street", "party"]),
+           ("4_25.png", "Rimless Shades", ["street", "beach"])]
+lens_debug = []
+for k, (fn, name, tags) in enumerate(GLASSES):
+    a = load(fn)
+    a, lens = lens_alpha(a)
+    lens_debug.append((fn, lens))
+    id_ = f"glasses-{k + 1:02d}"
+    # lens centres -> eye alignment
+    h, w = lens.shape
+    nz = np.argwhere(a[..., 3] > 8)
+    (y0, x0), (y1, x1) = nz.min(0), nz.max(0) + 1
+    cents = []
+    halves = [lens.copy(), lens.copy()]
+    halves[0][:, w // 2:] = False
+    halves[1][:, :w // 2] = False
+    if halves[0].sum() > 50 and halves[1].sum() > 50:
+        cents = [ndi.center_of_mass(hm) for hm in halves]
+    print(f"  {fn}: lens px L/R = {halves[0].sum()}/{halves[1].sum()}, spacing/width = "
+          f"{(abs(cents[1][1]-cents[0][1])/(x1-x0)) if cents else 'n/a'}")
+    if len(cents) == 2:
+        (cy1, cx1), (cy2, cx2) = cents
+        spacing = abs(cx2 - cx1)
+        lcy = (cy1 + cy2) / 2
+        if not 0.47 < spacing / (x1 - x0) < 0.57:  # partial lens detection: use the typical ratio
+            spacing = 0.52 * (x1 - x0)
+            cents = [(lcy, (x0 + x1) / 2 - spacing / 2), (lcy, (x0 + x1) / 2 + spacing / 2)]
+    else:
+        spacing = (x1 - x0) * 0.5
+        lcy = (y0 + y1) / 2
+    eye_sp = D["eyes"][1][0] - D["eyes"][0][0]
+    scale = eye_sp / spacing
+    W2 = (x1 - x0) * scale
+    H2 = (y1 - y0) * scale
+    cx_img = ((x0 + x1) / 2)
+    cy_img = ((y0 + y1) / 2)
+    ex = (D["eyes"][0][0] + D["eyes"][1][0]) / 2
+    ey = D["eyes"][0][1]
+    tune = {"4_25.png": 0.84}.get(fn, 1.0)
+    scale *= tune
+    W2, H2 = W2 * tune, H2 * tune
+    fit = {"cx": ex + (cx_img - (cents[0][1] + cents[1][1]) / 2 if len(cents) == 2 else 0) * scale,
+           "cy": ey + (cy_img - lcy) * scale, "w": W2, "rot": 0}
+    save(a, id_)
+    add(id_, name, "accessories", "Glasses", "glasses", id_, fit, tags, Z["glasses"])
+np.save(APP / "_lens_debug.npy", np.array([0]))
+
+# ---- hair
+HAIR = [("6_00.png", "Midnight Bangs", ["party", "college"]), ("6_01.png", "Sleek Midnight", ["party", "festive", "college"]),
+        ("6_02.png", "Cocoa Curls", ["beach", "garden", "brunch"]), ("6_03.png", "Long Ringlets", ["garden", "festive", "beach"]),
+        ("6_04.png", "Ribbon Braids", ["festive", "garden", "college"]), ("6_05.png", "Bouncy Coils", ["party", "street", "beach"]),
+        ("6_06.png", "Blue-tie Braids", ["festive", "temple", "college"]), ("6_07.png", "Curly Shag", ["street", "party"]),
+        ("6_08.png", "Midnight Bob", ["college", "street", "brunch"]), ("6_09.png", "Shoulder Waves", ["brunch", "garden", "college"]),
+        ("6_10.png", "Tousled Crop", ["street", "beach"]), ("6_11.png", "Curly Fringe", ["brunch", "garden"]),
+        ("6_12.png", "Space Buns", ["party", "beach", "street"]), ("4_00.png", "Side Braid", ["temple", "festive", "garden"])]
+HAIR_TUNE = {  # manual nudges after visual check: (dx, dy, scale multiplier) in doll px
+}
+hair_debug = {}
+prepared = []
+for k, (fn, name, tags) in enumerate(HAIR):
+    a = load(fn)
+    ears, ear_mask = hair_ears(a)
+    hole = face_hole(a)
+    a[..., 3][ear_mask] = 0
+    nz = np.argwhere(a[..., 3] > 8)
+    (y0, x0), (y1, x1) = nz.min(0), nz.max(0) + 1
+    prepared.append((k, fn, name, tags, a, ears, hole, (x0, y0, x1, y1)))
+
+# all hair stickers share one drawing scale: take the median of the ear-based fits
+ear_scales, crown_offsets = [], []
+for k, fn, name, tags, a, ears, hole, (x0, y0, x1, y1) in prepared:
+    if len(ears) == 2:
+        (lx, ly, _, _), (rx, ry, _, _) = ears
+        s = (D["ears"][1][0] - D["ears"][0][0]) / (rx - lx)
+        ear_scales.append(s)
+        crown_offsets.append(D["ears"][0][1] + (y0 - (ly + ry) / 2) * s)  # crown y in doll space
+SCALE = float(np.median(ear_scales))
+CROWN = float(np.median(crown_offsets))
+for k, fn, name, tags, a, ears, hole, (x0, y0, x1, y1) in prepared:
+    cxi, cyi = (x0 + x1) / 2, (y0 + y1) / 2
+    scale = SCALE
+    if len(ears) == 2:
+        (lx, ly, _, _), (rx, ry, _, _) = ears
+        ax, ay = (lx + rx) / 2, (ly + ry) / 2
+        tx, ty = (D["ears"][0][0] + D["ears"][1][0]) / 2, D["ears"][0][1]
+        how = "ears"
+    else:
+        ax, ay = hole["cx"], y0
+        tx, ty = D["face_cx"], CROWN
+        how = "crown"
+    dx, dy, sm = HAIR_TUNE.get(name, (0, 0, 1.0))
+    scale *= sm
+    fit = {"cx": tx + (cxi - ax) * scale + dx, "cy": ty + (cyi - ay) * scale + dy, "w": (x1 - x0) * scale, "rot": 0}
+    hair_debug[name] = {"how": how, "scale": round(scale, 3)}
+    id_ = f"hair-{k + 1:02d}"
+    save(a, id_)
+    add(id_, name, "hair", "Hair", "hair", id_, fit, tags, Z["hair"])
+
+# ---- doll
+Image.open(DOLLD / "doll.png").save(ASSETS / "doll.webp", "WEBP", lossless=True, method=6)
+# skin ratio map must stay lossless; also embedded as a data URI so pixel reads work even from file://
+import base64, io
+buf = io.BytesIO()
+Image.open(DOLLD / "skin.png").save(buf, "PNG", optimize=True)
+(ASSETS / "skin.js").write_text('window.SKIN_URI="data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode() + '";\n')
+
+for it in ITEMS:
+    for f in [it["fit"]] + ([it["pair"]["fit"]] if "pair" in it else []):
+        for k in ("cx", "cy", "w", "rot"):
+            f[k] = round(float(f[k]), 1)
+(APP / "items.js").write_text(
+    "// generated by tools/build_assets.py\nwindow.DOLL = " + json.dumps({"W": D["W"], "H": D["H"]}) +
+    ";\nwindow.ITEMS = " + json.dumps(ITEMS, indent=1) + ";\n", encoding="utf-8")
+(APP / "_lens_debug.npy").unlink()
+print(len(ITEMS), "items")
+print(json.dumps(hair_debug, indent=0, default=str))
