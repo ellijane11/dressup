@@ -3,65 +3,102 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Doll Dress-Up</title>
-<meta name="claude:search" content="A paper-doll dress-up game: tap tops, bottoms, jewellery, glasses, flowers and hairstyles to put them on a doll, drag and resize them to fit, and choose from twelve skin tones from very light to very deep. Includes a timed style challenge with themed scoring and a photo snapshot. Looks like a hot-pink sticker book with an indigo wardrobe tray.">
+<title>Leaf Studio Dress-Up</title>
+<meta name="claude:search" content="A paper-doll dress-up game styled as a white-and-leaf-green pixel game window: the doll stands on a white podium in a sunny arch surrounded by monstera leaves, with floating item cards wired to what she wears. Tabs for tops, bottoms, accessories, hair, skin tones (twelve, very light to very deep) and saved sets; a live portrait, style and charisma stats, name and group fields, undo/redo, a timed style challenge and a downloadable look card.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="top">
-  <h1>Doll Dress-Up</h1>
-  <nav class="actions" aria-label="Outfit actions">
-    <button id="btnChallenge" class="btn hot">Style challenge</button>
-    <button id="btnSurprise" class="btn">Surprise me</button>
-    <button id="btnHair" class="btn" aria-pressed="false">Hair: behind</button>
-    <button id="btnUndo" class="btn">Undo</button>
-    <button id="btnReset" class="btn">Undress</button>
-    <button id="btnSnap" class="btn">Snapshot</button>
-  </nav>
-</header>
+<div class="win">
+  <div class="titlebar">
+    <span class="tb-name"><i class="pxi" data-px="leaf"></i>leaf studio · dress up</span>
+    <span class="tb-btns" aria-hidden="true"><i></i><i></i><i></i></span>
+  </div>
 
-<main class="room">
-  <section class="stage" id="stage" aria-label="Doll">
-    <div class="banner" id="banner" hidden>
-      <div class="banner-txt"><strong id="bTheme"></strong><span id="bHint"></span></div>
-      <div class="clock" id="bClock">1:30</div>
-      <button id="bDone" class="btn hot">Done</button>
-      <button id="bQuit" class="btn ghost" aria-label="Quit challenge">Quit</button>
-    </div>
-    <div class="doll" id="doll">
-      <img class="base" id="dollImg" src="assets/doll.webp" alt="Doll" draggable="false">
-      <canvas class="skin" id="skinCv" width="756" height="1344"></canvas>
-      <div class="layers" id="layers"></div>
-    </div>
-    <div class="tools" id="tools" hidden>
-      <span class="tname" id="tName"></span>
-      <button class="ic" id="tSmaller" aria-label="Smaller" title="Smaller">−</button>
-      <button class="ic" id="tBigger" aria-label="Bigger" title="Bigger">+</button>
-      <button class="ic" id="tRotL" aria-label="Rotate left" title="Rotate left">⟲</button>
-      <button class="ic" id="tRotR" aria-label="Rotate right" title="Rotate right">⟳</button>
-      <button class="ic" id="tFit" aria-label="Snap back to fit" title="Snap back">◎</button>
-      <button class="ic warn" id="tRemove" aria-label="Take off" title="Take off">✕</button>
-    </div>
-    <p class="hint" id="hint">Tap an item to wear it. Drag it on the doll to adjust, scroll or use + − to resize.</p>
-  </section>
+  <nav class="tabs" id="tabs" aria-label="Wardrobe sections"></nav>
 
-  <section class="tray" aria-label="Wardrobe">
-    <div class="tabs" role="tablist" id="tabs"></div>
-    <div class="chips" id="chips"></div>
-    <div class="grid" id="grid"></div>
-  </section>
-</main>
+  <div class="body">
+    <aside class="profile" aria-label="Profile">
+      <div class="portrait"><canvas id="portrait" width="360" height="400" aria-label="Portrait of your doll"></canvas></div>
+      <div class="arrows">
+        <button class="px sq" id="hairPrev" aria-label="Previous hairstyle">←</button>
+        <span class="hairlbl" id="hairLbl">HAIR</span>
+        <button class="px sq" id="hairNext" aria-label="Next hairstyle">→</button>
+      </div>
+      <div class="stats">
+        <div class="stat px"><span>Style:</span><b id="stStyle">—</b></div>
+        <div class="stat px"><span>Charisma:</span><b id="stCharisma">0</b></div>
+        <div class="stat px"><span>Skin:</span><b id="stSkin">—</b></div>
+      </div>
+      <label class="fld"><span>NAME</span><input class="px" id="inName" maxlength="16" placeholder="Name her" autocomplete="off"></label>
+      <label class="fld"><span>GROUP</span><input class="px" id="inGroup" maxlength="18" placeholder="Her crew" autocomplete="off"></label>
+      <div class="prow">
+        <button class="px sq big" id="btnStar" title="Surprise me" aria-label="Surprise me"><i class="pxi" data-px="star"></i></button>
+        <button class="px sq big" id="btnHeart" title="Save to sets" aria-label="Save this look to sets"><i class="pxi" data-px="heart"></i></button>
+        <button class="px grow" id="btnChallenge">STYLE CHALLENGE</button>
+      </div>
+    </aside>
+
+    <section class="stagecol" aria-label="Doll">
+      <div class="stage" id="stage">
+        <img class="scene" src="assets/scene.webp" alt="" draggable="false">
+        <svg class="wires" id="wires" viewBox="0 0 736 1308" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="doll" id="doll">
+          <img class="base" id="dollImg" src="assets/doll.webp" alt="Doll" draggable="false">
+          <canvas class="skin" id="skinCv" width="756" height="1344"></canvas>
+          <div class="layers" id="layers"></div>
+        </div>
+        <div class="deco" aria-hidden="true">
+          <i class="pxi d1" data-px="heart"></i><i class="pxi d2" data-px="star"></i>
+          <i class="pxi d3" data-px="spark"></i><i class="pxi d4" data-px="spark"></i><i class="pxi d5" data-px="spark"></i>
+        </div>
+        <div class="cards" id="cards"></div>
+        <div class="topbar">
+          <div class="banner px" id="banner" hidden>
+            <div class="btxt"><strong id="bTheme"></strong><span id="bHint"></span></div>
+            <b class="clock" id="bClock">1:30</b>
+            <button class="px mini primary" id="bDone">DONE</button>
+            <button class="px mini" id="bQuit" aria-label="Quit challenge">✕</button>
+          </div>
+          <div class="tools px" id="tools" hidden>
+            <span class="tname" id="tName"></span>
+            <button class="px mini" id="tSmaller" aria-label="Smaller" title="Smaller">−</button>
+            <button class="px mini" id="tBigger" aria-label="Bigger" title="Bigger">+</button>
+            <button class="px mini" id="tRotL" aria-label="Rotate left" title="Rotate left">⟲</button>
+            <button class="px mini" id="tRotR" aria-label="Rotate right" title="Rotate right">⟳</button>
+            <button class="px mini" id="tFit" aria-label="Snap back to fit" title="Snap back">◎</button>
+            <button class="px mini" id="tRemove" aria-label="Take off" title="Take off">✕</button>
+          </div>
+          <p class="hint px" id="hint">Tap clothes to wear them · drag on her to adjust</p>
+        </div>
+        <button class="px mini corner-l" id="btnReset" title="Take everything off">UNDRESS</button>
+        <div class="corner-r">
+          <button class="px sq" id="btnUndo" aria-label="Undo" title="Undo">&lt;</button>
+          <button class="px sq" id="btnRedo" aria-label="Redo" title="Redo">&gt;</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="wardrobe" aria-label="Wardrobe">
+      <div class="whead">
+        <h2 id="wTitle">TOPS</h2>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </div>
+</div>
 
 <div class="modal" id="modal" hidden>
   <div class="card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
-    <h2 id="mTitle"></h2>
-    <div id="mBody"></div>
+    <div class="mbar"><h2 id="mTitle"></h2><button class="px mini" id="mClose" aria-label="Close">✕</button></div>
+    <div class="mbody" id="mBody"></div>
     <div class="mbtns" id="mBtns"></div>
   </div>
 </div>
+<div class="toast px" id="toast" role="status" hidden></div>
 <div class="confetti" id="confetti" aria-hidden="true"></div>
 
 <script src="items.js"></script>

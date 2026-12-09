@@ -2,6 +2,27 @@
 window.DOLL = {"W": 756, "H": 1344};
 window.ITEMS = [
  {
+  "id": "kurti-indigo",
+  "name": "Indigo Kurti",
+  "cat": "dresses",
+  "sub": "Tops",
+  "slot": "top",
+  "src": "kurti-indigo",
+  "fit": {
+   "cx": 381.5,
+   "cy": 538.1,
+   "w": 278.0,
+   "rot": 0.0
+  },
+  "tags": [
+   "festive",
+   "temple",
+   "college",
+   "brunch"
+  ],
+  "z": 20
+ },
+ {
   "id": "halter-blue",
   "name": "Indigo Halter",
   "cat": "dresses",
@@ -9,9 +30,9 @@ window.ITEMS = [
   "slot": "top",
   "src": "halter-blue",
   "fit": {
-   "cx": 400.0,
-   "cy": 470.3,
-   "w": 214.0,
+   "cx": 385.0,
+   "cy": 504.1,
+   "w": 247.0,
    "rot": 0.0
   },
   "tags": [
@@ -30,9 +51,9 @@ window.ITEMS = [
   "slot": "top",
   "src": "halter-red",
   "fit": {
-   "cx": 400.0,
-   "cy": 472.4,
-   "w": 214.0,
+   "cx": 386.3,
+   "cy": 504.1,
+   "w": 249.0,
    "rot": 0.0
   },
   "tags": [
@@ -44,27 +65,6 @@ window.ITEMS = [
   "z": 20
  },
  {
-  "id": "kurti-indigo",
-  "name": "Indigo Kurti",
-  "cat": "dresses",
-  "sub": "Tops",
-  "slot": "top",
-  "src": "kurti-indigo",
-  "fit": {
-   "cx": 397.0,
-   "cy": 492.8,
-   "w": 212.0,
-   "rot": 0.0
-  },
-  "tags": [
-   "festive",
-   "temple",
-   "college",
-   "brunch"
-  ],
-  "z": 20
- },
- {
   "id": "jeans-wide",
   "name": "Wide-leg Jeans",
   "cat": "dresses",
@@ -72,9 +72,9 @@ window.ITEMS = [
   "slot": "bottom",
   "src": "jeans-wide",
   "fit": {
-   "cx": 378.0,
-   "cy": 878.9,
-   "w": 300.0,
+   "cx": 382.0,
+   "cy": 944.0,
+   "w": 342.0,
    "rot": 0.0
   },
   "tags": [
@@ -93,9 +93,9 @@ window.ITEMS = [
   "slot": "bottom",
   "src": "skirt-cream",
   "fit": {
-   "cx": 378.0,
-   "cy": 881.7,
-   "w": 420.0,
+   "cx": 382.0,
+   "cy": 941.0,
+   "w": 499.0,
    "rot": 0.0
   },
   "tags": [
@@ -1088,7 +1088,8 @@ window.ITEMS = [
    "party",
    "college"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-01-back"
  },
  {
   "id": "hair-02",
@@ -1108,7 +1109,8 @@ window.ITEMS = [
    "festive",
    "college"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-02-back"
  },
  {
   "id": "hair-03",
@@ -1128,7 +1130,8 @@ window.ITEMS = [
    "garden",
    "brunch"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-03-back"
  },
  {
   "id": "hair-04",
@@ -1148,7 +1151,8 @@ window.ITEMS = [
    "festive",
    "beach"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-04-back"
  },
  {
   "id": "hair-05",
@@ -1168,7 +1172,8 @@ window.ITEMS = [
    "garden",
    "college"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-05-back"
  },
  {
   "id": "hair-06",
@@ -1188,7 +1193,8 @@ window.ITEMS = [
    "street",
    "beach"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-06-back"
  },
  {
   "id": "hair-07",
@@ -1208,7 +1214,8 @@ window.ITEMS = [
    "temple",
    "college"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-07-back"
  },
  {
   "id": "hair-08",
@@ -1227,7 +1234,8 @@ window.ITEMS = [
    "street",
    "party"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-08-back"
  },
  {
   "id": "hair-09",
@@ -1247,7 +1255,8 @@ window.ITEMS = [
    "street",
    "brunch"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-09-back"
  },
  {
   "id": "hair-10",
@@ -1267,7 +1276,8 @@ window.ITEMS = [
    "garden",
    "college"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-10-back"
  },
  {
   "id": "hair-11",
@@ -1286,7 +1296,8 @@ window.ITEMS = [
    "street",
    "beach"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-11-back"
  },
  {
   "id": "hair-12",
@@ -1305,7 +1316,8 @@ window.ITEMS = [
    "brunch",
    "garden"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-12-back"
  },
  {
   "id": "hair-13",
@@ -1325,7 +1337,8 @@ window.ITEMS = [
    "beach",
    "street"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-13-back"
  },
  {
   "id": "hair-14",
@@ -1345,6 +1358,7 @@ window.ITEMS = [
    "festive",
    "garden"
   ],
-  "z": 16
+  "z": 16,
+  "back": "hair-14-back"
  }
 ];

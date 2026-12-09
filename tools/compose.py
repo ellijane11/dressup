@@ -29,8 +29,12 @@ for outfit in sys.argv[3:]:
     c = Image.new("RGBA", (W + 400, H + 200), "#3a3f4b")
     c.alpha_composite(doll, (200, 100))
     chosen = [items[i] for i in outfit.split(",") if i]
+    worn = {i["slot"] for i in chosen}
+    for slot, layer in (("bottom", "under_bottom"), ("top", "under_top")):
+        if slot not in worn:
+            c.alpha_composite(Image.open(APP / "assets" / f"{layer}.webp").convert("RGBA"), (200, 100))
     for it in sorted(chosen, key=lambda i: i["z"]):
-        place(c, it["src"], it["fit"])
+        place(c, it.get("back", it["src"]), it["fit"])
         if "pair" in it:
             place(c, it["pair"]["src"], it["pair"]["fit"])
     tiles.append(c)

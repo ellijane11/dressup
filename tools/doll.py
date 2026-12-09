@@ -85,7 +85,19 @@ skin &= ~eye_blob
 neutral = fg & (sat < 0.06) & (mn > 200)
 nlab, nn = ndi.label(neutral)
 nsz = ndi.sum(neutral, nlab, range(1, nn + 1))
-clothes = np.isin(nlab, [i + 1 for i, s in enumerate(nsz) if s > 3000])
+keep = [i + 1 for i, s in enumerate(nsz) if s > 3000]
+# thin shoulder straps of the crop top are small separate white pieces above it
+for i, sl in enumerate(ndi.find_objects(nlab), 1):
+    if nsz[i - 1] > 30 and sl[0].start > 300 and sl[0].stop < 430 and 290 < sl[1].start and sl[1].stop < 510:
+        keep.append(i)
+clothes = np.isin(nlab, keep)
+# the 3px straps are warm-white with grey edges: take whatever is not skin inside their two vertical runs
+straps = np.zeros_like(clothes)
+for sx0, sx1 in ((324, 345), (442, 465)):
+    box = np.zeros_like(clothes)
+    box[316:406, sx0:sx1] = True
+    straps |= box & fg & (((r - g) < 19) | (mn < 205))
+clothes |= ndi.binary_dilation(straps, iterations=1) & fg
 clothes = ndi.binary_fill_holes(clothes)
 core_skin = (sat > 0.1) & (mn > 165)
 # clothing outlines (the band right around the white clothes) keep their original colour
@@ -95,12 +107,36 @@ skin &= ~clothes
 # base skin colour = median of clearly-skin pixels
 core = skin & (sat > 0.1) & (mn > 170)
 base = np.median(a[core], axis=0)
-ratio = np.clip(a / base * 200.0, 0, 255).astype(np.uint8)
+
+# ---- split the white underclothes into their own layers; the body underneath gets a plain skin fill
+rows = np.arange(H)[:, None]
+under_top = clothes & fg & (rows < 530)
+under_bot = clothes & fg & (rows >= 530)
+fill = (under_top | under_bot)
+# nearest clean skin colour for every clothes pixel, then smoothed so it reads as plain skin
+# plain base skin, a touch darker toward the region's edges, with a thin outline against the background
+din = ndi.distance_transform_edt(fill)
+shade = 0.95 + 0.05 * np.clip(din / 14, 0, 1)
+near = base[None, None, :] * shade[..., None]
+edge_bg = fill & ndi.binary_dilation(alpha < 0.5, iterations=2)
+near[edge_bg] = [196, 156, 138]
+for c in range(3):
+    near[..., c] = np.where(fill, ndi.gaussian_filter(near[..., c], 0.8), near[..., c])
+body = a.astype(float).copy()
+body[fill] = near[fill]
+for name, m in (("under_top", under_top), ("under_bottom", under_bot)):
+    soft = np.clip(ndi.gaussian_filter(ndi.binary_dilation(m, iterations=1).astype(float), 0.7) * 1.4, 0, 1)
+    la = (soft * alpha * 255).astype(np.uint8)
+    Image.fromarray(np.dstack([a.astype(np.uint8), la]), "RGBA").save(OUT / f"{name}.png")
+
+skin |= fill
+ratio = np.clip(body / base * 200.0, 0, 255).astype(np.uint8)
 w = ndi.gaussian_filter(skin.astype(float), 0.6)
 w = np.where(skin, np.maximum(w, 0.6), w * 0.6)
 skin_a = (np.clip(w, 0, 1) * alpha * 255).astype(np.uint8)
 Image.fromarray(np.dstack([ratio, skin_a]), "RGBA").save(OUT / "skin.png")
-Image.fromarray(np.dstack([a.astype(np.uint8), (alpha * 255).astype(np.uint8)]), "RGBA").save(OUT / "doll.png")
+Image.fromarray(np.dstack([body.astype(np.uint8), (alpha * 255).astype(np.uint8)]), "RGBA").save(OUT / "doll.png")
+Image.fromarray(np.dstack([a.astype(np.uint8), (alpha * 255).astype(np.uint8)]), "RGBA").save(OUT / "doll_dressed.png")
 
 # ---- landmarks
 ys, xs = np.nonzero(fg)

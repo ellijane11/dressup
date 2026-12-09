@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from scipy import ndimage as ndi
 
 STK, RAW, DOLLD, APP = map(Path, sys.argv[1:5])
@@ -203,24 +203,95 @@ def box_fit(size, cx, top, w):
 Z = {"shoes": 8, "bottom": 10, "top": 20, "waist": 24, "bangles": 26, "necklace": 30, "choker": 31, "hair": 16,
      "earrings": 45, "nose": 46, "glasses": 50, "hairacc": 55, "bag": 60, "prop": 62}
 
-# ---- tops
-for fn, id_, name, tags in [("4_01.png", "halter-blue", "Indigo Halter", ["party", "brunch", "college", "street"]),
-                            ("4_02.png", "halter-red", "Maroon Halter", ["party", "festive", "brunch", "garden"])]:
-    a = remove_enclosed_white(load(fn), min_area=60, thresh=222)
-    size = save(a, id_)
-    add(id_, name, "dresses", "Tops", "top", id_, box_fit(size, 400, 286, 214), tags, Z["top"])
-a = load("4_05.png")
-size = save(a, "kurti-indigo")
-add("kurti-indigo", "Indigo Kurti", "dresses", "Tops", "top", "kurti-indigo", box_fit(size, 397, 326, 212),
-    ["festive", "temple", "college", "brunch"], Z["top"])
+# ---- tops: cut from 9.png, where the same doll wears each top, then registered onto our doll
+def eye_centroids(rgb, x0, x1, y0, y1):
+    mx = rgb.max(axis=2)
+    band = np.zeros(mx.shape, bool)
+    band[y0:y1, x0:x1] = True
+    lab, n = ndi.label(ndi.binary_closing((mx < 150) & band, iterations=2))
+    blobs = sorted(((int((lab == i).sum()), ndi.center_of_mass(lab == i)) for i in range(1, n + 1)), reverse=True)[:2]
+    return sorted((c[1], c[0]) for _, c in blobs)
 
-# ---- bottoms
-size = save(load("4_15.png"), "jeans-wide")
-add("jeans-wide", "Wide-leg Jeans", "dresses", "Bottoms", "bottom", "jeans-wide", box_fit(size, 378, 528, 300),
-    ["college", "street", "beach", "brunch"], Z["bottom"])
-size = save(load("4_16.png"), "skirt-cream")
-add("skirt-cream", "Cream Palazzo", "dresses", "Bottoms", "bottom", "skirt-cream", box_fit(size, 378, 526, 420),
-    ["festive", "temple", "garden", "beach"], Z["bottom"])
+
+dd = np.asarray(Image.open(DOLLD / "doll_dressed.png").convert("RGBA")).astype(float)
+dd_rgb = (dd[..., :3] * (dd[..., 3:] / 255) + 255 * (1 - dd[..., 3:] / 255)).astype(int)
+dd_fg = dd[..., 3] > 128
+d_top, d_bot = np.nonzero(dd_fg.any(axis=1))[0][[0, -1]]
+d_eyes = eye_centroids(dd_rgb, 0, D["W"], 120, 260)
+nine = np.asarray(Image.open(RAW / "9.png").convert("RGB")).astype(int)
+n_mn, n_mx = nine.min(axis=2), nine.max(axis=2)
+n_fg = ~((n_mn > 232) & (n_mx - n_mn < 20))
+TOPS9 = [((0, 384), "kurti-indigo", "Indigo Kurti", ["festive", "temple", "college", "brunch"]),
+         ((384, 768), "halter-blue", "Indigo Halter", ["party", "brunch", "college", "street"]),
+         ((768, 1152), "halter-red", "Maroon Halter", ["party", "festive", "brunch", "garden"])]
+for (cx0, cx1), id_, name, tags in TOPS9:
+    col = n_fg[:, cx0:cx1]
+    rows9 = np.nonzero(col.any(axis=1))[0]
+    t9, b9 = rows9[0], rows9[-1]
+    e9 = eye_centroids(nine, cx0, cx1, 100, 200)
+    sy = (d_bot - d_top) / (b9 - t9)
+    sx = (d_eyes[1][0] - d_eyes[0][0]) / (e9[1][0] - e9[0][0])
+    s = (sx + sy) / 2  # the two agree closely; one uniform scale keeps the print undistorted
+    mid9 = (e9[0][0] + e9[1][0]) / 2
+    midd = (d_eyes[0][0] + d_eyes[1][0]) / 2
+    r, g, b = nine[..., 0], nine[..., 1], nine[..., 2]
+    sat = (n_mx - n_mn) / np.maximum(n_mx, 1)
+    lum = 0.3 * r + 0.59 * g + 0.11 * b
+    region = np.zeros(n_fg.shape, bool)
+    region[190:560, cx0:cx1] = True
+    garment = region & (((b > r + 10) & (sat > 0.25)) | ((r - g > 60) & (b >= g - 5) & (sat > 0.5)))
+    garment = ndi.binary_closing(garment, iterations=2)
+    lab, n = ndi.label(garment)
+    sizes = ndi.sum(garment, lab, range(1, n + 1))
+    garment = np.isin(lab, [i + 1 for i, sz in enumerate(sizes) if sz > 3000])
+    holes = ndi.binary_fill_holes(garment) & ~garment
+    hl, hn = ndi.label(holes)
+    hs = ndi.sum(holes, hl, range(1, hn + 1))
+    garment |= np.isin(hl, [i + 1 for i, sz in enumerate(hs) if sz < 600])  # print motifs, sequins
+    outline = ndi.binary_dilation(garment, iterations=2) & (lum < 125) & region & ~((r > g) & (g > b) & (r - b < 70) & (lum > 95))
+    garment |= outline
+    if id_ != "kurti-indigo":
+        # gold motifs cut by the garment edge are not enclosed holes: add motif-coloured pixels next to the fabric
+        motif = (r > 150) & ((g - b) > 32) & (sat > 0.28) & (sat < 0.62)
+        garment |= ndi.binary_dilation(garment, iterations=5) & motif & region
+        garment = ndi.binary_closing(garment, iterations=1)
+        # white seen through the halter (lining in the keyhole, leggings at the hem) is not fabric
+        garment &= ~((n_mn > 200) & (n_mx - n_mn < 34))
+        garment = ndi.binary_closing(garment, iterations=4)  # heal small notches along the fabric edge
+    alpha9 = np.clip(ndi.gaussian_filter(garment.astype(float), 0.6) * 1.3, 0, 1)
+    ys, xs = np.nonzero(alpha9 > 0.02)
+    by0, by1, bx0, bx1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    crop = np.dstack([nine[by0:by1, bx0:bx1].astype(np.uint8), (alpha9[by0:by1, bx0:bx1] * 255).astype(np.uint8)])
+    tw, th = round((bx1 - bx0) * s), round((by1 - by0) * s)
+    im = Image.fromarray(crop, "RGBA").resize((tw, th), Image.LANCZOS)
+    rgb_s = im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=2))
+    im = Image.merge("RGBA", (*rgb_s.split(), im.getchannel("A")))
+    im.save(ASSETS / f"{id_}.webp", "WEBP", quality=92, method=6)
+    cx_d = midd + ((bx0 + bx1) / 2 - mid9) * s
+    cy_d = d_top + ((by0 + by1) / 2 - t9) * s
+    print(f"  top {id_}: sx={sx:.3f} sy={sy:.3f} -> {tw}x{th} at ({cx_d:.0f},{cy_d:.0f})")
+    add(id_, name, "dresses", "Tops", "top", id_, {"cx": cx_d, "cy": cy_d, "w": tw, "rot": 0}, tags, Z["top"])
+
+# ---- bottoms: waistband scaled to the doll's waist, hem to the ankles (separate x / y scale)
+def fit_bottom(fn, id_, name, tags, waist_w, top_y, hem_y, cx=380):
+    a = load(fn)
+    A = a[..., 3] > 128
+    ys, xs = np.nonzero(A)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    band = A[y0 + 3:y0 + 3 + max(4, (y1 - y0) // 40), x0:x1]
+    cols = np.nonzero(band.any(axis=0))[0]
+    wb = cols.max() - cols.min() + 1
+    sx = waist_w / wb
+    sy = (hem_y - top_y) / (y1 - y0)
+    im = Image.fromarray(a[y0:y1, x0:x1], "RGBA").resize((round((x1 - x0) * sx), round((y1 - y0) * sy)), Image.LANCZOS)
+    im.save(ASSETS / f"{id_}.webp", "WEBP", quality=90, method=6)
+    print(f"  bottom {id_}: waistband {wb}px -> sx={sx:.2f} sy={sy:.2f} size {im.size}")
+    add(id_, name, "dresses", "Bottoms", "bottom", id_, {"cx": cx, "cy": top_y + im.height / 2, "w": im.width, "rot": 0}, tags, Z["bottom"])
+
+
+# waistband sits at the hips (y~590, hips centred at x~382) so it always tucks under the fitted tops
+fit_bottom("4_15.png", "jeans-wide", "Wide-leg Jeans", ["college", "street", "beach", "brunch"], 226, 588, 1300, cx=382)
+fit_bottom("4_16.png", "skirt-cream", "Cream Palazzo", ["festive", "temple", "garden", "beach"], 230, 586, 1296, cx=382)
 
 # ---- shoes
 for fn, id_, name in [("4_21.png", "kolhapuri-tan", "Tan Kolhapuris"), ("4_24.png", "kolhapuri-navy", "Navy Kolhapuris")]:
@@ -377,6 +448,9 @@ HAIR = [("6_00.png", "Midnight Bangs", ["party", "college"]), ("6_01.png", "Slee
         ("6_12.png", "Space Buns", ["party", "beach", "street"]), ("4_00.png", "Side Braid", ["temple", "festive", "garden"])]
 HAIR_TUNE = {  # manual nudges after visual check: (dx, dy, scale multiplier) in doll px
 }
+# doll body below the chin: long hair "behind" the doll is hidden wherever it overlaps this
+_da = np.asarray(Image.open(DOLLD / "doll.png").convert("RGBA"))[..., 3] > 128
+BODY = _da & (np.arange(D["H"])[:, None] > 292)
 hair_debug = {}
 prepared = []
 for k, (fn, name, tags) in enumerate(HAIR):
@@ -415,11 +489,28 @@ for k, fn, name, tags, a, ears, hole, (x0, y0, x1, y1) in prepared:
     fit = {"cx": tx + (cxi - ax) * scale + dx, "cy": ty + (cyi - ay) * scale + dy, "w": (x1 - x0) * scale, "rot": 0}
     hair_debug[name] = {"how": how, "scale": round(scale, 3)}
     id_ = f"hair-{k + 1:02d}"
-    save(a, id_)
-    add(id_, name, "hair", "Hair", "hair", id_, fit, tags, Z["hair"])
+    crop = a[y0:y1, x0:x1].copy()
+    Image.fromarray(crop, "RGBA").save(ASSETS / f"{id_}.webp", "WEBP", quality=90, method=6)
+    # "behind" version: drop the hair that falls over the doll's body below the chin
+    hh, hw = crop.shape[:2]
+    vv, uu = np.mgrid[0:hh, 0:hw]
+    dx = np.round(fit["cx"] - fit["w"] / 2 + uu * scale).astype(int)
+    dy = np.round(fit["cy"] - hh * scale / 2 + vv * scale).astype(int)
+    inside = (dx >= 0) & (dx < D["W"]) & (dy >= 0) & (dy < D["H"])
+    over = np.zeros((hh, hw), bool)
+    over[inside] = BODY[dy[inside], dx[inside]]
+    over = ndi.binary_dilation(over, iterations=1)
+    back = crop.copy()
+    back[..., 3] = np.where(over, 0, back[..., 3])
+    Image.fromarray(back, "RGBA").save(ASSETS / f"{id_}-back.webp", "WEBP", quality=90, method=6)
+    add(id_, name, "hair", "Hair", "hair", id_, fit, tags, Z["hair"], back=f"{id_}-back")
 
 # ---- doll
 Image.open(DOLLD / "doll.png").save(ASSETS / "doll.webp", "WEBP", lossless=True, method=6)
+for name in ("under_top", "under_bottom"):
+    Image.open(DOLLD / f"{name}.png").save(ASSETS / f"{name}.webp", "WEBP", lossless=True, method=6)
+# podium scene background
+Image.open(RAW / "11.jpg").convert("RGB").save(ASSETS / "scene.webp", "WEBP", quality=88, method=6)
 # skin ratio map must stay lossless; also embedded as a data URI so pixel reads work even from file://
 import base64, io
 buf = io.BytesIO()
