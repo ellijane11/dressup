@@ -35,7 +35,7 @@ const THEMES = [
 const BASICS = ['top', 'bottom', 'hair', 'shoes'];
 const ACC_SLOTS = ['glasses', 'earrings', 'necklace', 'choker', 'bangles', 'hairacc', 'bag', 'waist', 'nose', 'prop'];
 const CARD_ORDER = ['top', 'bottom', 'glasses', 'necklace', 'choker', 'earrings', 'shoes', 'bag', 'hairacc', 'bangles', 'waist', 'nose', 'prop', 'hair'];
-const ANCHOR = {top: [400, 420], bottom: [378, 860], hair: [430, 70], necklace: [400, 336], choker: [400, 318]};
+const ANCHOR = {bangles: [588, 628], top: [400, 420], bottom: [378, 860], hair: [430, 70], necklace: [400, 336], choker: [400, 318]};
 const CHALLENGE_SECS = 90;
 const STORE = 'dressup.v1', BEST = 'dressup.best.v1', SETS = 'dressup.sets.v1', PROFILE = 'dressup.profile.v1';
 const PRESETS = [
@@ -93,10 +93,16 @@ function snapshotState() { return JSON.stringify(state); }
 function commit() { hist.push(snapshotState()); if (hist.length > 80) hist.shift(); fut.length = 0; }
 function persist() { store.set(STORE, state); }
 function zOf(it, st = state) { return it.slot === 'hair' ? (st.hairFront ? 42 : 16) : it.z; }
+/* drawable parts of a worn item. role: main (selectable), back (selectable, drawn behind the body),
+   under (the far half of a bangle, behind the body, follows the item) */
 function parts(it, entry, st = state) {
-  const src = it.back && !st.hairFront ? it.back : it.src;
-  const list = [{src, fit: it.fit, off: entry.off[0]}];
-  if (it.pair) list.push({src: it.pair.src, fit: it.pair.fit, off: entry.off[1] || (entry.off[1] = blankOff()), mirror: true});
+  const off = entry.off[0];
+  if (it.slot === 'hair' && it.front && !st.hairFront) {
+    return [{src: it.back || it.src, fit: it.fit, off, z: -10, k: 0, role: 'back'}, {src: it.front, fit: it.fit, off, z: 16, k: 0, role: 'main'}];
+  }
+  const list = [{src: it.src, fit: it.fit, off, z: zOf(it, st), k: 0, role: 'main'}];
+  if (it.under) list.push({src: it.under, fit: it.fit, off, z: -5, k: 0, role: 'under'});
+  if (it.pair) list.push({src: it.pair.src, fit: it.pair.fit, off: entry.off[1] || (entry.off[1] = blankOff()), mirror: true, z: zOf(it, st), k: 1, role: 'main'});
   return list;
 }
 function geom(p) {
@@ -111,7 +117,7 @@ function layersFor(st) {
   if (!st.slots.top) out.push({src: 'under_top', g: FULL, z: 3, under: true});
   for (const [slot, e] of Object.entries(st.slots)) {
     const it = byId[e.id];
-    parts(it, e, st).forEach((p, k) => out.push({src: p.src, g: geom(p), z: zOf(it, st), slot, k, p}));
+    parts(it, e, st).forEach(p => out.push({src: p.src, g: geom(p), z: p.z, slot, k: p.k, role: p.role, p}));
   }
   return out.sort((a, b) => a.z - b.z);
 }
@@ -187,13 +193,15 @@ async function drawDoll(x, st) {
   await skinReady;
   const list = layersFor(st);
   await Promise.all(list.map(L => ready(img(L.src))));
-  x.drawImage(base, 0, 0, DW, DH);
-  const sk = skinFor(st.skin); if (sk) x.drawImage(sk, 0, 0, DW, DH);
-  for (const L of list) {
-    const im = img(L.src); if (!im.naturalWidth) continue;
+  const put = L => {
+    const im = img(L.src); if (!im.naturalWidth) return;
     const g = L.g, h = g.w * im.naturalHeight / im.naturalWidth;
     x.save(); x.translate(g.cx, g.cy); x.rotate(g.rot * Math.PI / 180); x.drawImage(im, -g.w / 2, -h / 2, g.w, h); x.restore();
-  }
+  };
+  list.filter(L => L.z < 0).forEach(put);
+  x.drawImage(base, 0, 0, DW, DH);
+  const sk = skinFor(st.skin); if (sk) x.drawImage(sk, 0, 0, DW, DH);
+  list.filter(L => L.z >= 0).forEach(put);
 }
 
 /* ---------------------------------------------------------- stage render */
@@ -209,7 +217,7 @@ function renderStage() {
   for (const L of layersFor(state)) {
     const d = document.createElement('div');
     d.className = 'layer' + (!L.under && ui.sel === L.slot ? ' sel' : '');
-    if (!L.under) { d.dataset.slot = L.slot; d.dataset.part = L.k; }
+    if (!L.under) { d.dataset.slot = L.slot; d.dataset.part = L.k; d.dataset.role = L.role; }
     placeEl(d, L.g); d.style.zIndex = L.z;
     const im = document.createElement('img'); im.src = img(L.src).src; im.alt = ''; im.draggable = false;
     if (!L.under) im.onload = () => alphaMap(L.src);
@@ -240,7 +248,7 @@ function renderCards() {
     return `<div class="icard${ui.sel === c.slot ? ' on' : ''}" data-card="${c.slot}" role="button" tabindex="0" aria-label="Select ${esc(it.name)}"
       style="left:${c.x / SW * 100}%;top:${c.y / SH * 100}%">
       <div class="cbar"><span>${esc(it.sub === 'Hair' ? 'Hair' : it.name)}</span><button class="x" data-off="${c.slot}" aria-label="Take off ${esc(it.name)}">✕</button></div>
-      <div class="cimg"><img src="assets/${it.src}.webp" alt=""></div></div>`;
+      <div class="cimg"><img src="assets/${it.thumb || it.src}.webp" alt=""></div></div>`;
   }).join('');
   renderWires();
 }
@@ -330,7 +338,7 @@ function tileFor(i) {
   const on = state.slots[i.slot]?.id === i.id;
   const pics = i.pair && i.slot === 'earrings'
     ? `<div class="thumb pair"><img src="assets/${i.src}.webp" alt=""><img src="assets/${i.pair.src}.webp" alt=""></div>`
-    : `<div class="thumb"><img src="assets/${i.src}.webp" alt="" loading="lazy"></div>`;
+    : `<div class="thumb"><img src="assets/${i.thumb || i.src}.webp" alt="" loading="lazy"></div>`;
   return `<button class="px tile" data-id="${i.id}" aria-pressed="${on}">${pics}<span>${esc(i.name)}</span></button>`;
 }
 function renderGrid() {
@@ -417,7 +425,7 @@ function toDoll(ev) {
   return {x: (ev.clientX - r.left) / r.width * DW, y: (ev.clientY - r.top) / r.height * DH};
 }
 function hitTest(pt) {
-  const cand = layersFor(state).filter(L => !L.under).reverse();
+  const cand = layersFor(state).filter(L => !L.under && L.role !== 'under').reverse();
   for (const c of cand) {
     const g = c.g, im = img(c.src);
     if (!im.naturalWidth) continue;
@@ -463,9 +471,12 @@ stageEl.addEventListener('pointermove', ev => {
   drag.off.dx = drag.ox + (pt.x - drag.start.x);
   drag.off.dy = drag.oy + (pt.y - drag.start.y);
   drag.moved = true;
-  const el = layersEl.querySelector(`.layer[data-slot="${drag.slot}"][data-part="${drag.k}"]`);
   const it = byId[state.slots[drag.slot].id];
-  if (el) placeEl(el, geom(parts(it, state.slots[drag.slot])[drag.k]));
+  for (const p of parts(it, state.slots[drag.slot])) {
+    if (p.k !== drag.k) continue;
+    const el = layersEl.querySelector(`.layer[data-slot="${drag.slot}"][data-part="${p.k}"][data-role="${p.role}"]`);
+    if (el) placeEl(el, geom(p));
+  }
   renderWires();
 });
 const endDrag = () => {
@@ -674,7 +685,7 @@ function start(data) {
   const saved = valid(data) || valid(store.get(STORE));
   if (saved) state = saved;
   ['doll', 'under_top', 'under_bottom', 'scene'].forEach(img);
-  ITEMS.forEach(i => { img(i.src); if (i.back) img(i.back); if (i.pair) img(i.pair.src); });
+  ITEMS.forEach(i => { for (const k of ['src', 'back', 'front', 'under']) if (i[k]) img(i[k]); if (i.pair) img(i.pair.src); });
   paintSkin(); render();
 }
 window.claude?.hot?.snapshot?.(() => state);

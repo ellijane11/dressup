@@ -100,6 +100,8 @@ for sx0, sx1 in ((324, 345), (442, 465)):
 clothes |= ndi.binary_dilation(straps, iterations=1) & fg
 clothes = ndi.binary_fill_holes(clothes)
 core_skin = (sat > 0.1) & (mn > 165)
+# the visible fabric = white cloth + its own grey outline (never the pale skin around it)
+fabric = clothes | (ndi.binary_dilation(clothes, iterations=2) & fg & ~core_skin & ~((sat > 0.07) & (mn > 150)))
 # clothing outlines (the band right around the white clothes) keep their original colour
 clothes |= ndi.binary_dilation(clothes, iterations=6) & ~core_skin
 skin &= ~clothes
@@ -110,9 +112,9 @@ base = np.median(a[core], axis=0)
 
 # ---- split the white underclothes into their own layers; the body underneath gets a plain skin fill
 rows = np.arange(H)[:, None]
-under_top = clothes & fg & (rows < 530)
-under_bot = clothes & fg & (rows >= 530)
-fill = (under_top | under_bot)
+fill = clothes & fg
+under_top = fabric & (rows < 530)
+under_bot = fabric & (rows >= 530)
 # nearest clean skin colour for every clothes pixel, then smoothed so it reads as plain skin
 # plain base skin, a touch darker toward the region's edges, with a thin outline against the background
 din = ndi.distance_transform_edt(fill)
@@ -125,16 +127,86 @@ for c in range(3):
 body = a.astype(float).copy()
 body[fill] = near[fill]
 for name, m in (("under_top", under_top), ("under_bottom", under_bot)):
-    soft = np.clip(ndi.gaussian_filter(ndi.binary_dilation(m, iterations=1).astype(float), 0.7) * 1.4, 0, 1)
+    soft = np.clip(ndi.gaussian_filter(m.astype(float), 0.6) * 1.25, 0, 1) * m
     la = (soft * alpha * 255).astype(np.uint8)
     Image.fromarray(np.dstack([a.astype(np.uint8), la]), "RGBA").save(OUT / f"{name}.png")
 
-skin |= fill
-ratio = np.clip(body / base * 200.0, 0, 255).astype(np.uint8)
-w = ndi.gaussian_filter(skin.astype(float), 0.6)
-w = np.where(skin, np.maximum(w, 0.6), w * 0.6)
+# ---- clean skin shading for the whole body (everything except the eyes)
+# ratio = L (smooth brightness relative to the base skin) x chroma (soft blush / lip tint)
+def lum_of(c):
+    return 0.3 * c[..., 0] + 0.59 * c[..., 1] + 0.11 * c[..., 2]
+
+
+def masked_blur(v, m, sigma):
+    m = m.astype(float)
+    num = ndi.gaussian_filter(v * m, sigma)
+    den = ndi.gaussian_filter(m, sigma)
+    return np.where(den > 1e-3, num / np.maximum(den, 1e-3), 0), den
+
+
+# eye opacity E: lashes, iris and pure eye-white keep their drawn colours (E=1); the pale skin-coloured
+# anti-alias around them fades to recoloured skin, so deep tones get no white rims
+hull = eye_blob
+light_n = np.clip((0.11 - sat) / 0.05, 0, 1) * np.clip((mn - 168) / 45, 0, 1)
+lum0 = 0.3 * r + 0.59 * g + 0.11 * b
+iris = (sat > 0.3) & (r - b > 60) & (mn < 110)
+E_dark = np.clip((200 - lum0) / 115, 0, 1)
+E = np.where(iris, 1.0, np.maximum(E_dark, light_n)) * hull
+eye_blob = hull & (E > 0.5)
+skin_all = fg & ~(E > 0.98)
+# the old clothes' seam lines sit a little outside the white cloth: treat anything non-skin near it as covered too
+fill = fill | (ndi.binary_dilation(clothes, iterations=13) & fg & ~core_skin)
+fill = ndi.binary_opening(fill, iterations=1) | (fill & ndi.binary_dilation(clothes, iterations=6))
+af = a.astype(float)
+lb = float(lum_of(base[None, None, :])[0, 0])
+L = lum_of(af) / lb
+# faint hem / waistband seam lines of the old clothes (below the collarbones) are not part of the body
+near = ndi.binary_dilation(clothes, iterations=15) & fg
+seam = near & (L < 0.975) & (rows > 350)
+fill = fill | (ndi.binary_dilation(seam, iterations=1) & near)
+true_skin = skin & ~fill
+# skin under the old underclothes: a plain mannequin tone that blends from the neighbouring real skin
+src = true_skin & (L > 0.86) & (L < 1.08)
+Lconst = float(np.median(L[src]))
+_, (iy, ix) = ndi.distance_transform_edt(~src, return_indices=True)
+Lnear = ndi.gaussian_filter(L[iy, ix], 3)
+t = np.clip(ndi.distance_transform_edt(fill) / 14, 0, 1)
+Lf = (1 - t) * Lnear + t * Lconst
+dist_bg = ndi.distance_transform_edt(fg)
+Lf = Lf * (0.9 + 0.1 * np.clip(dist_bg / 9, 0, 1))
+L = np.where(fill, Lf, L)
+# remove the paper / JPEG grain in flat skin; keep drawn lines (big local differences) crisp
+Ls, _ = masked_blur(L, skin_all, 1.3)
+flat = np.abs(L - Ls) < 0.045
+L = np.where(flat & skin_all, Ls, L)
+# no light halos around the eyes on deep tones
+eye_ring = ndi.binary_dilation(hull, iterations=4) & ~hull
+L = np.where(eye_ring, np.minimum(L, 1.0), L)
+chroma = af / base[None, None, :] / np.maximum(L, 0.05)[..., None]
+chroma_skin = np.median(chroma[src], axis=0)
+chroma = np.where(fill[..., None], chroma_skin[None, None, :], chroma)
+for c in range(3):
+    chroma[..., c], _ = masked_blur(np.clip(chroma[..., c], 0.6, 1.5), skin_all, 2.2)
+# the outer silhouette is a clean drawn line (no white fringe from the old background)
+LINE = np.array([186, 142, 124], float)
+l_line = float(lum_of(LINE[None, None, :])[0, 0]) / lb
+rim2 = fg & ~ndi.binary_erosion(fg, iterations=2)
+band5 = fg & ~ndi.binary_erosion(fg, iterations=5) & ~rim2 & (rows > 300) & (rows < 1262)
+cols = np.arange(W)[None, :]
+hands = (rows > 640) & (rows < 730) & ((cols < 215) | (cols > 545))
+inner_line = band5 & ~hands & (L < l_line + 0.2)
+interior = fg & ndi.binary_erosion(fg, iterations=5) & (L > 0.85)
+_, (jy, jx) = ndi.distance_transform_edt(~interior, return_indices=True)
+L = np.where(inner_line, L[jy, jx], L)
+chroma = np.where(inner_line[..., None], chroma[jy, jx], chroma)
+L = np.where(rim2, np.minimum(L, l_line), L)
+chroma = np.where(rim2[..., None], (LINE / base / l_line)[None, None, :], chroma)
+ratio = np.clip(L[..., None] * chroma * 200.0, 0, 255).astype(np.uint8)
+w = 1 - E
 skin_a = (np.clip(w, 0, 1) * alpha * 255).astype(np.uint8)
 Image.fromarray(np.dstack([ratio, skin_a]), "RGBA").save(OUT / "skin.png")
+body = np.where(skin_all[..., None], np.clip(L[..., None] * chroma * base, 0, 255), body)
+body[rim2] = LINE
 Image.fromarray(np.dstack([body.astype(np.uint8), (alpha * 255).astype(np.uint8)]), "RGBA").save(OUT / "doll.png")
 Image.fromarray(np.dstack([a.astype(np.uint8), (alpha * 255).astype(np.uint8)]), "RGBA").save(OUT / "doll_dressed.png")
 

@@ -13,6 +13,10 @@ import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage as ndi
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clean import clean  # noqa: E402
+import bangles  # noqa: E402
+
 STK, RAW, DOLLD, APP = map(Path, sys.argv[1:5])
 ASSETS = APP / "assets"
 ASSETS.mkdir(parents=True, exist_ok=True)
@@ -31,7 +35,8 @@ def load(fn):
     return np.asarray(Image.open(STK / fn).convert("RGBA")).copy()
 
 
-def save(arr, name, quality=90):
+def save(arr, name, quality=90, kind="default"):
+    arr = clean(arr, kind)
     im = Image.fromarray(arr, "RGBA")
     a = arr[..., 3]
     nz = np.argwhere(a > 8)
@@ -266,6 +271,7 @@ for (cx0, cx1), id_, name, tags in TOPS9:
     im = Image.fromarray(crop, "RGBA").resize((tw, th), Image.LANCZOS)
     rgb_s = im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=2))
     im = Image.merge("RGBA", (*rgb_s.split(), im.getchannel("A")))
+    im = Image.fromarray(clean(np.asarray(im).copy()), "RGBA")
     im.save(ASSETS / f"{id_}.webp", "WEBP", quality=92, method=6)
     cx_d = midd + ((bx0 + bx1) / 2 - mid9) * s
     cy_d = d_top + ((by0 + by1) / 2 - t9) * s
@@ -283,7 +289,7 @@ def fit_bottom(fn, id_, name, tags, waist_w, top_y, hem_y, cx=380):
     wb = cols.max() - cols.min() + 1
     sx = waist_w / wb
     sy = (hem_y - top_y) / (y1 - y0)
-    im = Image.fromarray(a[y0:y1, x0:x1], "RGBA").resize((round((x1 - x0) * sx), round((y1 - y0) * sy)), Image.LANCZOS)
+    im = Image.fromarray(clean(a[y0:y1, x0:x1]), "RGBA").resize((round((x1 - x0) * sx), round((y1 - y0) * sy)), Image.LANCZOS)
     im.save(ASSETS / f"{id_}.webp", "WEBP", quality=90, method=6)
     print(f"  bottom {id_}: waistband {wb}px -> sx={sx:.2f} sy={sy:.2f} size {im.size}")
     add(id_, name, "dresses", "Bottoms", "bottom", id_, {"cx": cx, "cy": top_y + im.height / 2, "w": im.width, "rot": 0}, tags, Z["bottom"])
@@ -301,8 +307,8 @@ for fn, id_, name in [("4_21.png", "kolhapuri-tan", "Tan Kolhapuris"), ("4_24.pn
 
 # ---- earrings (pairs -> left/right images)
 def add_earrings(id_, name, left, right, w, tags):
-    sl = save(left, id_ + "-l")
-    sr = save(right, id_ + "-r")
+    sl = save(left, id_ + "-l", kind="silver")
+    sr = save(right, id_ + "-r", kind="silver")
     hl = w * sl[1] / sl[0]
     hr = w * sr[1] / sr[0]
     (lx, ly), (rx, ry) = D["lobes"]
@@ -318,27 +324,35 @@ add_earrings("jhumka-hoop", "Hoop Jhumkas", l, r, 40, ["festive", "temple", "str
 add_earrings("jhumka-silver", "Silver Jhumkas", load("4_19.png"), load("4_20.png"), 40, ["festive", "temple", "garden"])
 
 # ---- neck / body jewellery
-size = save(load("4_08.png"), "necklace-layered")
+size = save(load("4_08.png"), "necklace-layered", kind="silver")
 add("necklace-layered", "Layered Necklace", "accessories", "Necklaces", "necklace", "necklace-layered",
     box_fit(size, 404, 306, 180), ["festive", "temple"], Z["necklace"])
-size = save(load("4_10.png"), "choker-silver")
+size = save(load("4_10.png"), "choker-silver", kind="silver")
 add("choker-silver", "Silver Choker", "accessories", "Necklaces", "choker", "choker-silver",
     box_fit(size, 401, 318, 96), ["festive", "temple", "party"], Z["choker"])
 a = remove_enclosed_white(load("4_22.png"), min_area=40, thresh=226)
-size = save(a, "waist-chain")
+size = save(a, "waist-chain", kind="silver")
 add("waist-chain", "Waist Chain", "accessories", "Body jewellery", "waist", "waist-chain",
     box_fit(size, 392, 520, 196), ["festive", "beach", "party"], Z["waist"])
-size = save(load("4_18.png"), "nose-ring")
+size = save(load("4_18.png"), "nose-ring", kind="silver")
 add("nose-ring", "Nose Ring", "accessories", "Body jewellery", "nose", "nose-ring",
     {"cx": 393, "cy": 249, "w": 13, "rot": 0}, ["festive", "temple"], Z["nose"])
 
-# ---- bangles (worn on both wrists)
-for fn, id_, name, w in [("4_11.png", "bangles-navy", "Navy Bangles", 62), ("4_14.png", "bangles-indigo", "Indigo Bangles", 62),
-                         ("4_12.png", "bangles-silver", "Silver Bangle Stack", 78)]:
-    size = save(load(fn), id_)
-    (lx, ly), (rx, ry) = D["wrists"]
-    add(id_, name, "accessories", "Bangles", "bangles", id_, {"cx": lx, "cy": ly, "w": w, "rot": 24},
-        ["festive", "temple", "party"], Z["bangles"], pair={"src": id_, "fit": {"cx": rx, "cy": ry, "w": w, "rot": -22}})
+# ---- bangles: drawn round both forearms (front half over the arm, back half behind the body)
+BANGLES = [("bangles-gold", "Gold Bangles", ["festive", "temple", "party"]),
+           ("bangles-glass", "Red & Green Glass Churis", ["festive", "temple", "garden"]),
+           ("bangles-silver", "Silver Kada Stack", ["temple", "street", "festive"]),
+           ("bangles-navy", "Navy & Silver Bangles", ["party", "college", "street", "brunch"])]
+for id_, name, tags in BANGLES:
+    fr, bk = bangles.render(bangles.STACKS[id_], D["W"], D["H"])
+    both = (fr[..., 3] > 4) | (bk[..., 3] > 4)
+    ys, xs = np.nonzero(both)
+    y0, y1, x0, x1 = ys.min() - 1, ys.max() + 2, xs.min() - 1, xs.max() + 2
+    Image.fromarray(fr[y0:y1, x0:x1], "RGBA").save(ASSETS / f"{id_}.webp", "WEBP", lossless=True, method=6)
+    Image.fromarray(bk[y0:y1, x0:x1], "RGBA").save(ASSETS / f"{id_}-under.webp", "WEBP", lossless=True, method=6)
+    Image.fromarray(bangles.thumb(bangles.STACKS[id_]), "RGBA").save(ASSETS / f"{id_}-thumb.webp", "WEBP", quality=92, method=6)
+    add(id_, name, "accessories", "Bangles", "bangles", id_, {"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2, "w": x1 - x0, "rot": 0},
+        tags, Z["bangles"], under=f"{id_}-under", thumb=f"{id_}-thumb")
 
 # ---- bag / prop / hair accessories
 size = save(load("4_13.png"), "bag-mirror")
@@ -448,9 +462,9 @@ HAIR = [("6_00.png", "Midnight Bangs", ["party", "college"]), ("6_01.png", "Slee
         ("6_12.png", "Space Buns", ["party", "beach", "street"]), ("4_00.png", "Side Braid", ["temple", "festive", "garden"])]
 HAIR_TUNE = {  # manual nudges after visual check: (dx, dy, scale multiplier) in doll px
 }
-# doll body below the chin: long hair "behind" the doll is hidden wherever it overlaps this
+# the doll's head (above the chin): hair over it is drawn in front, the rest of the hair goes behind the body
 _da = np.asarray(Image.open(DOLLD / "doll.png").convert("RGBA"))[..., 3] > 128
-BODY = _da & (np.arange(D["H"])[:, None] > 292)
+HEAD = ndi.binary_dilation(_da & (np.arange(D["H"])[:, None] < 297), iterations=4)
 hair_debug = {}
 prepared = []
 for k, (fn, name, tags) in enumerate(HAIR):
@@ -458,6 +472,7 @@ for k, (fn, name, tags) in enumerate(HAIR):
     ears, ear_mask = hair_ears(a)
     hole = face_hole(a)
     a[..., 3][ear_mask] = 0
+    a = clean(a, "hair")
     nz = np.argwhere(a[..., 3] > 8)
     (y0, x0), (y1, x1) = nz.min(0), nz.max(0) + 1
     prepared.append((k, fn, name, tags, a, ears, hole, (x0, y0, x1, y1)))
@@ -491,19 +506,19 @@ for k, fn, name, tags, a, ears, hole, (x0, y0, x1, y1) in prepared:
     id_ = f"hair-{k + 1:02d}"
     crop = a[y0:y1, x0:x1].copy()
     Image.fromarray(crop, "RGBA").save(ASSETS / f"{id_}.webp", "WEBP", quality=90, method=6)
-    # "behind" version: drop the hair that falls over the doll's body below the chin
+    # "front" version: only the hair lying on the head; the full image is drawn behind the body
     hh, hw = crop.shape[:2]
     vv, uu = np.mgrid[0:hh, 0:hw]
     dx = np.round(fit["cx"] - fit["w"] / 2 + uu * scale).astype(int)
     dy = np.round(fit["cy"] - hh * scale / 2 + vv * scale).astype(int)
     inside = (dx >= 0) & (dx < D["W"]) & (dy >= 0) & (dy < D["H"])
-    over = np.zeros((hh, hw), bool)
-    over[inside] = BODY[dy[inside], dx[inside]]
-    over = ndi.binary_dilation(over, iterations=1)
-    back = crop.copy()
-    back[..., 3] = np.where(over, 0, back[..., 3])
-    Image.fromarray(back, "RGBA").save(ASSETS / f"{id_}-back.webp", "WEBP", quality=90, method=6)
-    add(id_, name, "hair", "Hair", "hair", id_, fit, tags, Z["hair"], back=f"{id_}-back")
+    on_head = np.zeros((hh, hw), bool)
+    on_head[inside] = HEAD[dy[inside], dx[inside]]
+    soft = np.clip(ndi.gaussian_filter(on_head.astype(float), 1.0) * 1.6, 0, 1)
+    front = crop.copy()
+    front[..., 3] = (front[..., 3] * soft).astype(np.uint8)
+    Image.fromarray(front, "RGBA").save(ASSETS / f"{id_}-front.webp", "WEBP", quality=90, method=6)
+    add(id_, name, "hair", "Hair", "hair", id_, fit, tags, Z["hair"], back=id_, front=f"{id_}-front")
 
 # ---- doll
 Image.open(DOLLD / "doll.png").save(ASSETS / "doll.webp", "WEBP", lossless=True, method=6)

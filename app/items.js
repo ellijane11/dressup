@@ -319,17 +319,17 @@ window.ITEMS = [
   "z": 46
  },
  {
-  "id": "bangles-navy",
-  "name": "Navy Bangles",
+  "id": "bangles-gold",
+  "name": "Gold Bangles",
   "cat": "accessories",
   "sub": "Bangles",
   "slot": "bangles",
-  "src": "bangles-navy",
+  "src": "bangles-gold",
   "fit": {
-   "cx": 176.0,
-   "cy": 628.0,
-   "w": 62.0,
-   "rot": 24.0
+   "cx": 379.5,
+   "cy": 625.5,
+   "w": 429.0,
+   "rot": 0.0
   },
   "tags": [
    "festive",
@@ -337,73 +337,75 @@ window.ITEMS = [
    "party"
   ],
   "z": 26,
-  "pair": {
-   "src": "bangles-navy",
-   "fit": {
-    "cx": 590.0,
-    "cy": 636.0,
-    "w": 62.0,
-    "rot": -22.0
-   }
-  }
+  "under": "bangles-gold-under",
+  "thumb": "bangles-gold-thumb"
  },
  {
-  "id": "bangles-indigo",
-  "name": "Indigo Bangles",
+  "id": "bangles-glass",
+  "name": "Red & Green Glass Churis",
   "cat": "accessories",
   "sub": "Bangles",
   "slot": "bangles",
-  "src": "bangles-indigo",
+  "src": "bangles-glass",
   "fit": {
-   "cx": 176.0,
-   "cy": 628.0,
-   "w": 62.0,
-   "rot": 24.0
+   "cx": 379.5,
+   "cy": 625.0,
+   "w": 429.0,
+   "rot": 0.0
   },
   "tags": [
    "festive",
    "temple",
-   "party"
+   "garden"
   ],
   "z": 26,
-  "pair": {
-   "src": "bangles-indigo",
-   "fit": {
-    "cx": 590.0,
-    "cy": 636.0,
-    "w": 62.0,
-    "rot": -22.0
-   }
-  }
+  "under": "bangles-glass-under",
+  "thumb": "bangles-glass-thumb"
  },
  {
   "id": "bangles-silver",
-  "name": "Silver Bangle Stack",
+  "name": "Silver Kada Stack",
   "cat": "accessories",
   "sub": "Bangles",
   "slot": "bangles",
   "src": "bangles-silver",
   "fit": {
-   "cx": 176.0,
-   "cy": 628.0,
-   "w": 78.0,
-   "rot": 24.0
+   "cx": 379.0,
+   "cy": 627.0,
+   "w": 428.0,
+   "rot": 0.0
   },
   "tags": [
-   "festive",
    "temple",
-   "party"
+   "street",
+   "festive"
   ],
   "z": 26,
-  "pair": {
-   "src": "bangles-silver",
-   "fit": {
-    "cx": 590.0,
-    "cy": 636.0,
-    "w": 78.0,
-    "rot": -22.0
-   }
-  }
+  "under": "bangles-silver-under",
+  "thumb": "bangles-silver-thumb"
+ },
+ {
+  "id": "bangles-navy",
+  "name": "Navy & Silver Bangles",
+  "cat": "accessories",
+  "sub": "Bangles",
+  "slot": "bangles",
+  "src": "bangles-navy",
+  "fit": {
+   "cx": 379.5,
+   "cy": 627.5,
+   "w": 429.0,
+   "rot": 0.0
+  },
+  "tags": [
+   "party",
+   "college",
+   "street",
+   "brunch"
+  ],
+  "z": 26,
+  "under": "bangles-navy-under",
+  "thumb": "bangles-navy-thumb"
  },
  {
   "id": "bag-mirror",
@@ -1089,7 +1091,8 @@ window.ITEMS = [
    "college"
   ],
   "z": 16,
-  "back": "hair-01-back"
+  "back": "hair-01",
+  "front": "hair-01-front"
  },
  {
   "id": "hair-02",
@@ -1110,7 +1113,8 @@ window.ITEMS = [
    "college"
   ],
   "z": 16,
-  "back": "hair-02-back"
+  "back": "hair-02",
+  "front": "hair-02-front"
  },
  {
   "id": "hair-03",
@@ -1131,7 +1135,8 @@ window.ITEMS = [
    "brunch"
   ],
   "z": 16,
-  "back": "hair-03-back"
+  "back": "hair-03",
+  "front": "hair-03-front"
  },
  {
   "id": "hair-04",
@@ -1152,7 +1157,8 @@ window.ITEMS = [
    "beach"
   ],
   "z": 16,
-  "back": "hair-04-back"
+  "back": "hair-04",
+  "front": "hair-04-front"
  },
  {
   "id": "hair-05",
@@ -1173,7 +1179,8 @@ window.ITEMS = [
    "college"
   ],
   "z": 16,
-  "back": "hair-05-back"
+  "back": "hair-05",
+  "front": "hair-05-front"
  },
  {
   "id": "hair-06",
@@ -1194,7 +1201,8 @@ window.ITEMS = [
    "beach"
   ],
   "z": 16,
-  "back": "hair-06-back"
+  "back": "hair-06",
+  "front": "hair-06-front"
  },
  {
   "id": "hair-07",
@@ -1215,7 +1223,8 @@ window.ITEMS = [
    "college"
   ],
   "z": 16,
-  "back": "hair-07-back"
+  "back": "hair-07",
+  "front": "hair-07-front"
  },
  {
   "id": "hair-08",
@@ -1235,7 +1244,8 @@ window.ITEMS = [
    "party"
   ],
   "z": 16,
-  "back": "hair-08-back"
+  "back": "hair-08",
+  "front": "hair-08-front"
  },
  {
   "id": "hair-09",
@@ -1256,7 +1266,8 @@ window.ITEMS = [
    "brunch"
   ],
   "z": 16,
-  "back": "hair-09-back"
+  "back": "hair-09",
+  "front": "hair-09-front"
  },
  {
   "id": "hair-10",
@@ -1277,7 +1288,8 @@ window.ITEMS = [
    "college"
   ],
   "z": 16,
-  "back": "hair-10-back"
+  "back": "hair-10",
+  "front": "hair-10-front"
  },
  {
   "id": "hair-11",
@@ -1297,7 +1309,8 @@ window.ITEMS = [
    "beach"
   ],
   "z": 16,
-  "back": "hair-11-back"
+  "back": "hair-11",
+  "front": "hair-11-front"
  },
  {
   "id": "hair-12",
@@ -1317,7 +1330,8 @@ window.ITEMS = [
    "garden"
   ],
   "z": 16,
-  "back": "hair-12-back"
+  "back": "hair-12",
+  "front": "hair-12-front"
  },
  {
   "id": "hair-13",
@@ -1338,7 +1352,8 @@ window.ITEMS = [
    "street"
   ],
   "z": 16,
-  "back": "hair-13-back"
+  "back": "hair-13",
+  "front": "hair-13-front"
  },
  {
   "id": "hair-14",
@@ -1359,6 +1374,7 @@ window.ITEMS = [
    "garden"
   ],
   "z": 16,
-  "back": "hair-14-back"
+  "back": "hair-14",
+  "front": "hair-14-front"
  }
 ];

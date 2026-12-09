@@ -7,7 +7,9 @@ A paper-doll dress-up web app built from the sticker sheets in `raw/`. It is sty
 - **Item cards:** the main pieces she's wearing float beside her in small windows, joined to her by dotted lines. Tap a card to select that piece, or ✕ to take it off.
 - **Clothes fit:** the tops are cut from the fitted reference in `raw/9.png`. Tops and bottoms fully cover the plain underclothes, and bottoms sit under the tops.
 - **Glasses:** sit over the eyes with see-through lenses, so the eyes still show through tinted lenses.
-- **Hair:** falls behind her shoulders by default, or over them (toggle in the Hair tab). The portrait's ← → arrows also cycle through hairstyles.
+- **Hair:** the hair on her head sits in front, and the rest falls behind her whole body. A toggle in the Hair tab brings it over her shoulders. The portrait's ← → arrows also cycle through hairstyles.
+- **Bangles:** drawn as real rings round her forearms. The near half sits over the arm and the far half passes behind the wrist.
+- **Skin:** the mannequin's skin is one smooth shading layer with a clean outline, so every tone looks drawn-in rather than painted on.
 - **Profile:** a live portrait, Style (the look's main theme), Charisma (how complete and coherent the look is), skin tone, and Name and Group fields.
 - **Sets:** six styled outfits, plus your own looks saved with the heart button.
 - **Save look:** makes a downloadable look card showing the scene, the doll and her name, group, style and charisma.
@@ -28,6 +30,8 @@ Opening `app/index.html` directly from disk also works, except for the look card
 `tools/` contains the Python scripts (numpy, scipy, Pillow) that turn the raw sheets into the app's assets:
 
 1. `extract.py raw <stickers>`: cuts each sticker off the magenta sheets and removes the white sticker border.
-2. `doll.py raw <doll>`: removes the doll's white background, fills the drawn clothes with skin, and saves the plain underclothes as separate layers (`under_top`, `under_bottom`). It also builds the skin-recolouring map.
+2. `doll.py raw <doll>`: removes the doll's white background and turns her into a clean mannequin. It builds a smooth skin-shading map for recolouring (even skin where the drawn clothes were, a uniform outline, and eye opacity so deep tones get no white rims). It also saves the plain underclothes as separate layers (`under_top`, `under_bottom`).
 3. `build_assets.py <stickers> raw <doll> app`: cuts the fitted tops out of `raw/9.png`, and fits the bottoms at hip level. It also removes leftover white patches and makes glasses lenses see-through. It takes the drawn ears out of the hairstyles, builds the behind-the-shoulders hair versions, splits earring pairs and cuts out the flowers. Finally it works out where each item sits, turns `raw/11.jpg` into the scene, and writes `app/assets/` and `app/items.js`.
-4. `compose.py app out.png "id,id,..."`: renders outfits to a PNG to check placement.
+4. `compose.py app out.png "id,id,..."`: renders outfits to a PNG to check placement (`@N` picks a skin tone, `bare` hides the underclothes, `CROP=x0,y0,x1,y1` zooms).
+
+Helpers: `clean.py` cleans every cutout's edges (removes white fringe, un-mixes the edge band from the white paper, drops specks, and strips skin patches and white gaps from hair). `bangles.py` renders the worn bangle stacks and their thumbnails.
