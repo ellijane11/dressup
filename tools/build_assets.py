@@ -16,6 +16,8 @@ from scipy import ndimage as ndi
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clean import clean  # noqa: E402
 import bangles  # noqa: E402
+import cola  # noqa: E402
+import shoes  # noqa: E402
 
 STK, RAW, DOLLD, APP = map(Path, sys.argv[1:5])
 ASSETS = APP / "assets"
@@ -218,6 +220,73 @@ def eye_centroids(rgb, x0, x1, y0, y1):
     return sorted((c[1], c[0]) for _, c in blobs)
 
 
+BODY_A = np.asarray(Image.open(DOLLD / "doll.png").convert("RGBA"))[..., 3] > 128
+
+
+def torso_edges(y):
+    """Left/right edge of the doll's torso (or hips/thighs) on row y, arms excluded."""
+    row = BODY_A[y]
+    xs = np.nonzero(row)[0]
+    if not len(xs):
+        return None
+    runs = np.split(xs, np.nonzero(np.diff(xs) > 1)[0] + 1)
+    keep = [r for r in runs if r[-1] >= 290 and r[0] <= 470]
+    if not keep:
+        return None
+    return min(r[0] for r in keep), max(r[-1] for r in keep)
+
+
+def widen_top(arr, x0, y0, y_in=(522, 542), y_out=(596, 616), margin=4):
+    """Stretch the outer part of each row of a top so it covers the waist/hips between ramp-in and ramp-out.
+    arr: RGBA top in doll px placed at (x0, y0). Returns (new_arr, new_x0)."""
+    pad = 40
+    h, w = arr.shape[:2]
+    src = np.zeros((h, w + 2 * pad, 4), float)
+    src[:, pad:pad + w] = arr
+    out = src.copy()
+    al = src[..., 3]
+    tl, tr = np.full(h, np.nan), np.full(h, np.nan)
+    for v in range(h):
+        y = y0 + v
+        cols = np.nonzero(al[v] > 100)[0]
+        e = torso_edges(y) if y_in[0] - 6 <= y <= y_out[1] + 6 else None
+        if not len(cols) or e is None:
+            continue
+        L, R = cols[0], cols[-1]
+        t = np.clip((y - y_in[0]) / (y_in[1] - y_in[0]), 0, 1) * np.clip((y_out[1] - y) / (y_out[1] - y_out[0]), 0, 1)
+        TL, TR = e[0] - x0 + pad - margin, e[1] - x0 + pad + margin
+        tl[v] = L + t * min(0, TL - L)
+        tr[v] = R + t * max(0, TR - R)
+    ok = ~np.isnan(tl)
+    if not ok.any():
+        return arr, x0
+    # smooth the new outline vertically so the side seam stays a clean curve
+    for e in (tl, tr):
+        f = np.where(ok, e, 0)
+        e[ok] = (ndi.gaussian_filter1d(f, 3) / np.maximum(ndi.gaussian_filter1d(ok.astype(float), 3), 1e-3))[ok]
+    pm = src.copy()
+    pm[..., :3] *= pm[..., 3:4] / 255
+    for v in np.nonzero(ok)[0]:
+        cols = np.nonzero(al[v] > 100)[0]
+        L, R = cols[0], cols[-1]
+        nL, nR = tl[v], tr[v]
+        if nL >= L - 0.5 and nR <= R + 0.5:
+            continue
+        q = 0.3 * (R - L)
+        # piecewise-linear map: outer 30% of each side stretched to the new edge, the middle untouched
+        xs_new = np.arange(w + 2 * pad, dtype=float)
+        xsrc = np.interp(xs_new, [nL - 1.5, nL, L + q, R - q, nR, nR + 1.5], [L - 1.5, L, L + q, R - q, R, R + 1.5])
+        row = np.stack([np.interp(xsrc, np.arange(w + 2 * pad), pm[v, :, c]) for c in range(4)], -1)
+        span = (xs_new >= nL - 1.5) & (xs_new <= nR + 1.5)
+        out[v, span] = row[span]
+        a = out[v, span, 3:4]
+        out[v, span, :3] = np.where(a > 0, out[v, span, :3] / np.maximum(a, 1e-3) * 255, 0)
+    a = out.astype(np.uint8)
+    nz = np.nonzero(a[..., 3].max(axis=0) > 0)[0]
+    c0, c1 = nz[0], nz[-1] + 1
+    return a[:, c0:c1].copy(), x0 - pad + c0
+
+
 dd = np.asarray(Image.open(DOLLD / "doll_dressed.png").convert("RGBA")).astype(float)
 dd_rgb = (dd[..., :3] * (dd[..., 3:] / 255) + 255 * (1 - dd[..., 3:] / 255)).astype(int)
 dd_fg = dd[..., 3] > 128
@@ -271,10 +340,16 @@ for (cx0, cx1), id_, name, tags in TOPS9:
     im = Image.fromarray(crop, "RGBA").resize((tw, th), Image.LANCZOS)
     rgb_s = im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=2))
     im = Image.merge("RGBA", (*rgb_s.split(), im.getchannel("A")))
-    im = Image.fromarray(clean(np.asarray(im).copy()), "RGBA")
-    im.save(ASSETS / f"{id_}.webp", "WEBP", quality=92, method=6)
     cx_d = midd + ((bx0 + bx1) / 2 - mid9) * s
     cy_d = d_top + ((by0 + by1) / 2 - t9) * s
+    # cover the waist and hips: widen the sides where the doll's body is wider than the drawn top
+    arr = clean(np.asarray(im).copy())
+    x0d, y0d = round(cx_d - arr.shape[1] / 2), round(cy_d - arr.shape[0] / 2)
+    arr, x0d = widen_top(arr, x0d, y0d)
+    im = Image.fromarray(arr, "RGBA")
+    tw, th = im.size
+    cx_d, cy_d = x0d + tw / 2, y0d + th / 2
+    im.save(ASSETS / f"{id_}.webp", "WEBP", quality=92, method=6)
     print(f"  top {id_}: sx={sx:.3f} sy={sy:.3f} -> {tw}x{th} at ({cx_d:.0f},{cy_d:.0f})")
     add(id_, name, "dresses", "Tops", "top", id_, {"cx": cx_d, "cy": cy_d, "w": tw, "rot": 0}, tags, Z["top"])
 
@@ -299,11 +374,36 @@ def fit_bottom(fn, id_, name, tags, waist_w, top_y, hem_y, cx=380):
 fit_bottom("4_15.png", "jeans-wide", "Wide-leg Jeans", ["college", "street", "beach", "brunch"], 226, 588, 1300, cx=382)
 fit_bottom("4_16.png", "skirt-cream", "Cream Palazzo", ["festive", "temple", "garden", "beach"], 230, 586, 1296, cx=382)
 
-# ---- shoes
-for fn, id_, name in [("4_21.png", "kolhapuri-tan", "Tan Kolhapuris"), ("4_24.png", "kolhapuri-navy", "Navy Kolhapuris")]:
-    size = save(load(fn), id_)
-    add(id_, name, "accessories", "Shoes", "shoes", id_, {"cx": 362, "cy": 1276, "w": 222, "rot": 0},
-        ["festive", "temple", "beach", "college", "street", "garden", "brunch"], Z["shoes"])
+DOLL_IMG = Image.open(DOLLD / "doll.png").convert("RGBA")
+# ---- footwear: drawn on the doll's own feet (uppers over the feet, soles behind them)
+SHOE_TAGS = {
+    "chappal-tan": ["beach", "college", "brunch", "street", "garden"],
+    "kolhapuri-drawn": ["festive", "temple", "college", "brunch"],
+    "jutti-maroon": ["festive", "temple", "party"],
+    "sneaker-white": ["college", "street", "brunch"],
+    "sandal-gold": ["party", "festive", "garden"],
+    "flats-blush": ["brunch", "garden", "party", "college"],
+}
+for id_, name in shoes.STYLES.items():
+    fr, bk = shoes.render(id_, BODY_A)
+    both = (fr[..., 3] > 4) | (bk[..., 3] > 4)
+    ys, xs = np.nonzero(both)
+    y0, y1, x0, x1 = ys.min() - 1, ys.max() + 2, xs.min() - 1, xs.max() + 2
+    Image.fromarray(fr[y0:y1, x0:x1], "RGBA").save(ASSETS / f"{id_}.webp", "WEBP", lossless=True, method=6)
+    extra = {}
+    if bk[..., 3].max() > 0:
+        Image.fromarray(bk[y0:y1, x0:x1], "RGBA").save(ASSETS / f"{id_}-under.webp", "WEBP", lossless=True, method=6)
+        extra["under"] = f"{id_}-under"
+    # thumbnail: the pair worn on the doll's own feet (sole behind, foot, upper in front)
+    feet = Image.new("RGBA", (D["W"], D["H"]), (0, 0, 0, 0))
+    feet.alpha_composite(Image.fromarray(bk, "RGBA"))
+    feet.alpha_composite(DOLL_IMG)
+    feet.alpha_composite(Image.fromarray(fr, "RGBA"))
+    th = feet.crop((x0 - 10, 1150, x1 + 10, min(D["H"], y1 + 6)))
+    th = th.resize((th.width * 2, th.height * 2), Image.LANCZOS)
+    th.save(ASSETS / f"{id_}-thumb.webp", "WEBP", quality=92, method=6)
+    add(id_, name, "accessories", "Shoes", "shoes", id_, {"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2, "w": x1 - x0, "rot": 0},
+        SHOE_TAGS[id_], Z["shoes"], thumb=f"{id_}-thumb", **extra)
 
 # ---- earrings (pairs -> left/right images)
 def add_earrings(id_, name, left, right, w, tags):
@@ -353,6 +453,12 @@ for id_, name, tags in BANGLES:
     Image.fromarray(bangles.thumb(bangles.STACKS[id_]), "RGBA").save(ASSETS / f"{id_}-thumb.webp", "WEBP", quality=92, method=6)
     add(id_, name, "accessories", "Bangles", "bangles", id_, {"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2, "w": x1 - x0, "rot": 0},
         tags, Z["bangles"], under=f"{id_}-under", thumb=f"{id_}-thumb")
+
+# ---- classic cola bottle (drawn), held in the hand like the soda
+cb = cola.render(150)
+Image.fromarray(cb, "RGBA").save(ASSETS / "cola-bottle.webp", "WEBP", quality=92, method=6)
+add("cola-bottle", "Classic Cola", "accessories", "Fun", "prop", "cola-bottle", {"cx": 122, "cy": 650, "w": 34, "rot": -8},
+    ["beach", "college", "street", "brunch", "party"], Z["prop"])
 
 # ---- bag / prop / hair accessories
 size = save(load("4_13.png"), "bag-mirror")

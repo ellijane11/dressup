@@ -9,9 +9,9 @@ window.ITEMS = [
   "slot": "top",
   "src": "kurti-indigo",
   "fit": {
-   "cx": 381.5,
-   "cy": 538.1,
-   "w": 278.0,
+   "cx": 381.0,
+   "cy": 538.0,
+   "w": 276.0,
    "rot": 0.0
   },
   "tags": [
@@ -30,9 +30,9 @@ window.ITEMS = [
   "slot": "top",
   "src": "halter-blue",
   "fit": {
-   "cx": 385.0,
-   "cy": 504.1,
-   "w": 247.0,
+   "cx": 385.5,
+   "cy": 504.5,
+   "w": 245.0,
    "rot": 0.0
   },
   "tags": [
@@ -51,9 +51,9 @@ window.ITEMS = [
   "slot": "top",
   "src": "halter-red",
   "fit": {
-   "cx": 386.3,
-   "cy": 504.1,
-   "w": 249.0,
+   "cx": 386.5,
+   "cy": 504.0,
+   "w": 247.0,
    "rot": 0.0
   },
   "tags": [
@@ -107,52 +107,137 @@ window.ITEMS = [
   "z": 10
  },
  {
-  "id": "kolhapuri-tan",
-  "name": "Tan Kolhapuris",
+  "id": "chappal-tan",
+  "name": "Tan Leather Chappals",
   "cat": "accessories",
   "sub": "Shoes",
   "slot": "shoes",
-  "src": "kolhapuri-tan",
+  "src": "chappal-tan",
   "fit": {
-   "cx": 362.0,
-   "cy": 1276.0,
-   "w": 222.0,
+   "cx": 350.0,
+   "cy": 1303.0,
+   "w": 196.0,
    "rot": 0.0
   },
   "tags": [
-   "festive",
-   "temple",
    "beach",
    "college",
+   "brunch",
    "street",
-   "garden",
-   "brunch"
+   "garden"
   ],
-  "z": 8
+  "z": 8,
+  "thumb": "chappal-tan-thumb",
+  "under": "chappal-tan-under"
  },
  {
-  "id": "kolhapuri-navy",
-  "name": "Navy Kolhapuris",
+  "id": "kolhapuri-drawn",
+  "name": "Braided Kolhapuris",
   "cat": "accessories",
   "sub": "Shoes",
   "slot": "shoes",
-  "src": "kolhapuri-navy",
+  "src": "kolhapuri-drawn",
   "fit": {
-   "cx": 362.0,
-   "cy": 1276.0,
-   "w": 222.0,
+   "cx": 350.0,
+   "cy": 1301.5,
+   "w": 196.0,
    "rot": 0.0
   },
   "tags": [
    "festive",
    "temple",
-   "beach",
    "college",
-   "street",
-   "garden",
    "brunch"
   ],
-  "z": 8
+  "z": 8,
+  "thumb": "kolhapuri-drawn-thumb",
+  "under": "kolhapuri-drawn-under"
+ },
+ {
+  "id": "jutti-maroon",
+  "name": "Embroidered Juttis",
+  "cat": "accessories",
+  "sub": "Shoes",
+  "slot": "shoes",
+  "src": "jutti-maroon",
+  "fit": {
+   "cx": 350.0,
+   "cy": 1297.0,
+   "w": 192.0,
+   "rot": 0.0
+  },
+  "tags": [
+   "festive",
+   "temple",
+   "party"
+  ],
+  "z": 8,
+  "thumb": "jutti-maroon-thumb"
+ },
+ {
+  "id": "sneaker-white",
+  "name": "White Sneakers",
+  "cat": "accessories",
+  "sub": "Shoes",
+  "slot": "shoes",
+  "src": "sneaker-white",
+  "fit": {
+   "cx": 351.0,
+   "cy": 1275.0,
+   "w": 198.0,
+   "rot": 0.0
+  },
+  "tags": [
+   "college",
+   "street",
+   "brunch"
+  ],
+  "z": 8,
+  "thumb": "sneaker-white-thumb"
+ },
+ {
+  "id": "sandal-gold",
+  "name": "Gold Strappy Sandals",
+  "cat": "accessories",
+  "sub": "Shoes",
+  "slot": "shoes",
+  "src": "sandal-gold",
+  "fit": {
+   "cx": 350.0,
+   "cy": 1277.5,
+   "w": 196.0,
+   "rot": 0.0
+  },
+  "tags": [
+   "party",
+   "festive",
+   "garden"
+  ],
+  "z": 8,
+  "thumb": "sandal-gold-thumb",
+  "under": "sandal-gold-under"
+ },
+ {
+  "id": "flats-blush",
+  "name": "Blush Ballet Flats",
+  "cat": "accessories",
+  "sub": "Shoes",
+  "slot": "shoes",
+  "src": "flats-blush",
+  "fit": {
+   "cx": 350.0,
+   "cy": 1305.0,
+   "w": 192.0,
+   "rot": 0.0
+  },
+  "tags": [
+   "brunch",
+   "garden",
+   "party",
+   "college"
+  ],
+  "z": 8,
+  "thumb": "flats-blush-thumb"
  },
  {
   "id": "jhumka-temple",
@@ -406,6 +491,28 @@ window.ITEMS = [
   "z": 26,
   "under": "bangles-navy-under",
   "thumb": "bangles-navy-thumb"
+ },
+ {
+  "id": "cola-bottle",
+  "name": "Classic Cola",
+  "cat": "accessories",
+  "sub": "Fun",
+  "slot": "prop",
+  "src": "cola-bottle",
+  "fit": {
+   "cx": 122.0,
+   "cy": 650.0,
+   "w": 34.0,
+   "rot": -8.0
+  },
+  "tags": [
+   "beach",
+   "college",
+   "street",
+   "brunch",
+   "party"
+  ],
+  "z": 62
  },
  {
   "id": "bag-mirror",

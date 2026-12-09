@@ -191,12 +191,13 @@ for c in range(3):
 LINE = np.array([186, 142, 124], float)
 l_line = float(lum_of(LINE[None, None, :])[0, 0]) / lb
 rim2 = fg & ~ndi.binary_erosion(fg, iterations=2)
-band5 = fg & ~ndi.binary_erosion(fg, iterations=5) & ~rim2 & (rows > 300) & (rows < 1262)
+band5 = fg & ~ndi.binary_erosion(fg, iterations=6) & ~rim2 & (rows > 300) & (rows < 1300)
 cols = np.arange(W)[None, :]
 hands = (rows > 640) & (rows < 730) & ((cols < 215) | (cols > 545))
-inner_line = band5 & ~hands & (L < l_line + 0.2)
-interior = fg & ndi.binary_erosion(fg, iterations=5) & (L > 0.85)
+interior = fg & ndi.binary_erosion(fg, iterations=6) & (L > 0.85)
 _, (jy, jx) = ndi.distance_transform_edt(~interior, return_indices=True)
+# the doll's own outline (dark) and the pale paper line inside it on the shins: both become plain skin
+inner_line = band5 & ~hands & ((L < l_line + 0.2) | (np.abs(L - L[jy, jx]) > 0.032))
 L = np.where(inner_line, L[jy, jx], L)
 chroma = np.where(inner_line[..., None], chroma[jy, jx], chroma)
 L = np.where(rim2, np.minimum(L, l_line), L)

@@ -39,12 +39,12 @@ const ANCHOR = {bangles: [588, 628], top: [400, 420], bottom: [378, 860], hair: 
 const CHALLENGE_SECS = 90;
 const STORE = 'dressup.v1', BEST = 'dressup.best.v1', SETS = 'dressup.sets.v1', PROFILE = 'dressup.profile.v1';
 const PRESETS = [
-  {name: 'Temple morning', tag: 'temple', base: ['kurti-indigo', 'skirt-cream', 'hair-08', 'kolhapuri-tan'], skin: 4},
-  {name: 'Sangeet night', tag: 'festive', base: ['halter-red', 'skirt-cream', 'hair-09', 'kolhapuri-tan'], skin: 7},
-  {name: 'Beach day', tag: 'beach', base: ['halter-blue', 'jeans-wide', 'hair-04', 'kolhapuri-navy'], skin: 9},
-  {name: 'College fest', tag: 'college', base: ['kurti-indigo', 'jeans-wide', 'hair-02', 'kolhapuri-navy'], skin: 2},
-  {name: 'Garden party', tag: 'garden', base: ['halter-blue', 'skirt-cream', 'hair-14', 'kolhapuri-tan'], skin: 5},
-  {name: 'Street style', tag: 'street', base: ['halter-red', 'jeans-wide', 'hair-05', 'kolhapuri-navy'], skin: 11},
+  {name: 'Temple morning', tag: 'temple', base: ['kurti-indigo', 'skirt-cream', 'hair-08', 'kolhapuri-drawn'], skin: 4},
+  {name: 'Sangeet night', tag: 'festive', base: ['halter-red', 'skirt-cream', 'hair-09', 'jutti-maroon'], skin: 7},
+  {name: 'Beach day', tag: 'beach', base: ['halter-blue', 'jeans-wide', 'hair-04', 'chappal-tan', 'cola-bottle'], skin: 9},
+  {name: 'College fest', tag: 'college', base: ['kurti-indigo', 'jeans-wide', 'hair-02', 'sneaker-white'], skin: 2},
+  {name: 'Garden party', tag: 'garden', base: ['halter-blue', 'skirt-cream', 'hair-14', 'flats-blush'], skin: 5},
+  {name: 'Street style', tag: 'street', base: ['halter-red', 'jeans-wide', 'hair-05', 'sandal-gold'], skin: 11},
 ];
 
 const blankOff = () => ({dx: 0, dy: 0, ds: 1, dr: 0});
@@ -57,7 +57,7 @@ function presetState(p) {
   const put = id => { const it = byId[id]; if (it) st.slots[it.slot] = {id, off: [blankOff(), blankOff()]}; };
   p.base.forEach(put);
   for (const slot of ACC_SLOTS) {
-    if (slot === 'choker' && st.slots.necklace) continue;
+    if ((slot === 'choker' && st.slots.necklace) || st.slots[slot]) continue;
     const it = ITEMS.find(i => i.slot === slot && i.tags.includes(p.tag));
     if (it) put(it.id);
   }
