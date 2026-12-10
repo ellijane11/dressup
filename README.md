@@ -1,4 +1,4 @@
-# Leaf Studio Dress-Up
+# Dress Up Kayboo
 
 A paper-doll dress-up web app built from the sticker sheets in `raw/`. It is styled as a white and leaf-green pixel game window, with the doll standing on a white podium in a sunny arch among monstera leaves.
 
@@ -12,10 +12,9 @@ A paper-doll dress-up web app built from the sticker sheets in `raw/`. It is sty
 - **Hair:** the hair on her head sits in front, and the rest falls behind her whole body. A toggle in the Hair tab brings it over her shoulders. The portrait's ← → arrows also cycle through hairstyles.
 - **Bangles:** drawn as real rings round her forearms. The near half sits over the arm and the far half passes behind the wrist.
 - **Skin:** the mannequin's skin is one smooth shading layer with a clean outline, so every tone looks drawn-in rather than painted on.
-- **Profile:** a live portrait, Style (the look's main theme), Charisma (how complete and coherent the look is), skin tone, and Name and Group fields.
-- **Sets:** six styled outfits, plus your own looks saved with the heart button.
-- **Save look:** makes a downloadable look card showing the scene, the doll and her name, group, style and charisma.
-- **Style challenge:** pick a theme, dress her within 90 seconds and get a score and star rating. Your best score for each theme is kept in your browser.
+- **Portrait:** a live portrait of the doll, with arrows to switch hairstyles.
+- **Sets:** six styled outfits, plus your own looks saved with "Save current look".
+- **Save look:** makes a downloadable look card showing the scene and the doll.
 
 ## Run it
 

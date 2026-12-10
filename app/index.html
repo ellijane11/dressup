@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Leaf Studio Dress-Up</title>
-<meta name="claude:search" content="A paper-doll dress-up game styled as a white-and-leaf-green pixel game window: the doll stands on a white podium in a sunny arch surrounded by monstera leaves, with floating item cards wired to what she wears. Tabs for tops, bottoms, accessories, hair, skin tones (twelve, very light to very deep) and saved sets; a live portrait, style and charisma stats, name and group fields, undo/redo, a timed style challenge and a downloadable look card.">
+<title>Dress Up Kayboo</title>
+<meta name="claude:search" content="Dress Up Kayboo: a paper-doll dress-up game styled as a white-and-leaf-green pixel game window: the doll stands on a white podium in a sunny arch surrounded by monstera leaves, with floating item cards wired to what she wears. Tabs for tops, bottoms, accessories, hair, skin tones (twelve, very light to very deep) and saved sets; a live portrait with hairstyle arrows, undo/redo and a downloadable look card.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
@@ -13,7 +13,7 @@
 <body>
 <div class="win">
   <div class="titlebar">
-    <span class="tb-name"><i class="pxi" data-px="leaf"></i>leaf studio · dress up</span>
+    <span class="tb-name"><i class="pxi" data-px="leaf"></i>dress up kayboo</span>
     <span class="tb-btns" aria-hidden="true"><i></i><i></i><i></i></span>
   </div>
 
@@ -26,18 +26,6 @@
         <button class="px sq" id="hairPrev" aria-label="Previous hairstyle">←</button>
         <span class="hairlbl" id="hairLbl">HAIR</span>
         <button class="px sq" id="hairNext" aria-label="Next hairstyle">→</button>
-      </div>
-      <div class="stats">
-        <div class="stat px"><span>Style:</span><b id="stStyle">—</b></div>
-        <div class="stat px"><span>Charisma:</span><b id="stCharisma">0</b></div>
-        <div class="stat px"><span>Skin:</span><b id="stSkin">—</b></div>
-      </div>
-      <label class="fld"><span>NAME</span><input class="px" id="inName" maxlength="16" placeholder="Name her" autocomplete="off"></label>
-      <label class="fld"><span>GROUP</span><input class="px" id="inGroup" maxlength="18" placeholder="Her crew" autocomplete="off"></label>
-      <div class="prow">
-        <button class="px sq big" id="btnStar" title="Surprise me" aria-label="Surprise me"><i class="pxi" data-px="star"></i></button>
-        <button class="px sq big" id="btnHeart" title="Save to sets" aria-label="Save this look to sets"><i class="pxi" data-px="heart"></i></button>
-        <button class="px grow" id="btnChallenge">STYLE CHALLENGE</button>
       </div>
     </aside>
 
@@ -56,12 +44,6 @@
         </div>
         <div class="cards" id="cards"></div>
         <div class="topbar">
-          <div class="banner px" id="banner" hidden>
-            <div class="btxt"><strong id="bTheme"></strong><span id="bHint"></span></div>
-            <b class="clock" id="bClock">1:30</b>
-            <button class="px mini primary" id="bDone">DONE</button>
-            <button class="px mini" id="bQuit" aria-label="Quit challenge">✕</button>
-          </div>
           <div class="tools px" id="tools" hidden>
             <span class="tname" id="tName"></span>
             <button class="px mini" id="tSmaller" aria-label="Smaller" title="Smaller">−</button>
@@ -99,7 +81,6 @@
   </div>
 </div>
 <div class="toast px" id="toast" role="status" hidden></div>
-<div class="confetti" id="confetti" aria-hidden="true"></div>
 
 <script src="items.js"></script>
 <script src="assets/skin.js"></script>
