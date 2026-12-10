@@ -114,6 +114,16 @@ button.px:disabled { opacity: .45; cursor: default; transform: none; }
 .portrait canvas { display: block; width: 100%; height: auto; aspect-ratio: 9 / 10; background: var(--mint2); border: 2px solid var(--sage); }
 .arrows { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .hairlbl { font-family: var(--pxf); font-size: 14px; color: var(--leaf); letter-spacing: .06em; }
+.stats { display: flex; flex-direction: column; gap: 4px; }
+.stat { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 12px; font-family: var(--pxf); font-size: 17px; }
+.stat span { color: var(--ink); }
+.stat b { font-weight: 500; color: var(--leaf); }
+.fld { display: flex; flex-direction: column; gap: 3px; font-family: var(--pxf); font-size: 15px; letter-spacing: .06em; }
+.fld input { width: calc(100% - 6px); padding: 8px 10px; text-align: center; font-family: var(--pxf); font-size: 17px; text-transform: uppercase; color: var(--ink); --b: var(--sage); }
+.fld input::placeholder { color: var(--sage); text-transform: none; }
+.prow { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.prow .pxi { font-size: 24px; }
+.prow .grow { flex: 1; font-size: 13px; height: 48px; padding: 0 8px; }
 
 /* ---------------------------------------------------------- stage */
 .stagecol { display: flex; justify-content: center; }
@@ -200,6 +210,12 @@ button.px:disabled { opacity: .45; cursor: default; transform: none; }
 .tools { display: flex; align-items: center; gap: 3px; padding: 4px 6px; flex-wrap: wrap; justify-content: center; --px: 2px; max-width: 100%; }
 .tools .tname { font-family: var(--pxf); font-size: max(11px, 2.7cqw); padding: 0 6px; color: var(--ink); max-width: 28cqw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tools .mini { min-width: 26px; }
+.banner { display: flex; align-items: center; gap: 6px; padding: 5px 8px; --px: 2px; --b: var(--leaf); max-width: 100%; }
+.btxt { display: flex; flex-direction: column; min-width: 0; }
+.btxt strong { font-family: var(--pxf); font-weight: 600; font-size: max(12px, 3cqw); }
+.btxt span { font-size: max(10px, 2.3cqw); color: var(--leaf); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clock { font-family: var(--pxf); font-size: max(15px, 4cqw); font-weight: 600; color: var(--leaf); padding: 0 6px; }
+.clock.low { color: #b3412f; }
 
 .corner-l { position: absolute; left: 2.4%; bottom: 2.2%; z-index: 6; font-size: max(11px, 2.4cqw); }
 .corner-r { position: absolute; right: 2.4%; bottom: 2.2%; z-index: 6; display: flex; gap: 6px; }
@@ -242,7 +258,7 @@ button.px:disabled { opacity: .45; cursor: default; transform: none; }
 .sub { grid-column: 1 / -1; margin: 6px 0 -4px; font-family: var(--pxf); font-size: 15px; color: var(--leaf); letter-spacing: .05em; }
 .toggle { font-size: 13px !important; padding: 4px 10px !important; --px: 2px; }
 
-/* ---------------------------------------------------------- modal, toast */
+/* ---------------------------------------------------------- modal, toast, confetti */
 .modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(29, 59, 36, .32); }
 .card {
   width: min(460px, 100%); max-height: calc(100svh - 32px); overflow: auto;
@@ -257,7 +273,19 @@ button.px:disabled { opacity: .45; cursor: default; transform: none; }
 .mbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 16px 16px; }
 .mbtns a.px { text-decoration: none; font-family: var(--pxf); padding: 8px 14px; display: inline-block; }
 .snap { display: block; max-width: 100%; max-height: 58svh; width: auto; height: auto; margin-inline: auto; border: 2px solid var(--sage); margin-bottom: 10px; }
+.themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 6px; }
+.themes button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 8px 10px; }
+.themes small { font-family: var(--txt); font-size: 12px; color: var(--ink); letter-spacing: 0; opacity: .8; }
+.stars { text-align: center; font-size: 44px; line-height: 1; margin: 4px 0; display: flex; justify-content: center; gap: 6px; }
+.stars .pxi.off { opacity: .2; filter: grayscale(1); }
+.score { text-align: center; font-family: var(--pxf); font-size: 46px; color: var(--leaf); }
+.rows { list-style: none; padding: 0; margin: 8px 0 10px; }
+.rows li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 2px dotted var(--sage2); }
+.rows b { font-family: var(--pxf); font-weight: 500; color: var(--leaf); }
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; padding: 8px 16px; font-family: var(--pxf); font-size: 16px; --b: var(--leaf); }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 70; overflow: hidden; }
+.confetti i { position: absolute; top: -20px; width: 10px; height: 10px; animation: fall linear forwards; }
+@keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
 
 /* ---------------------------------------------------------- responsive */
 @media (max-width: 1120px) {
@@ -272,13 +300,16 @@ button.px:disabled { opacity: .45; cursor: default; transform: none; }
   .body { display: flex; flex-direction: column; align-items: stretch; padding: 8px 10px 14px; gap: 14px; }
   .stagecol { order: 1; }
   .wardrobe { order: 2; max-height: none; }
-  .profile { order: 3; max-height: none; overflow: visible; align-items: center; }
-  .profile .portrait { width: min(280px, 100%); }
-  .profile .arrows { width: min(280px, 100%); }
+  .profile { order: 3; max-height: none; overflow: visible; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .profile .portrait { grid-row: span 2; }
+  .profile .arrows { grid-column: 1; }
+  .profile .prow { grid-column: 1 / -1; }
   .stage { height: auto; width: min(100% - 12px, calc(80svh * 736 / 1308)); }
   .grid { max-height: 60svh; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
 @media (max-width: 520px) {
+  .profile { grid-template-columns: 1fr; }
+  .profile .portrait { grid-row: auto; width: min(260px, 100%); justify-self: center; }
   .tabs .save { flex: 1 0 100%; }
 }
 @media (prefers-reduced-motion: reduce) {

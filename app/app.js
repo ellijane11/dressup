@@ -36,7 +36,8 @@ const BASICS = ['top', 'bottom', 'hair', 'shoes'];
 const ACC_SLOTS = ['glasses', 'earrings', 'necklace', 'choker', 'bangles', 'hairacc', 'bag', 'waist', 'nose', 'prop'];
 const CARD_ORDER = ['top', 'bottom', 'glasses', 'necklace', 'choker', 'earrings', 'shoes', 'bag', 'hairacc', 'bangles', 'waist', 'nose', 'prop', 'hair'];
 const ANCHOR = {bangles: [588, 628], top: [400, 420], bottom: [378, 860], hair: [430, 70], necklace: [400, 336], choker: [400, 318]};
-const STORE = 'dressup.v1', SETS = 'dressup.sets.v1';
+const CHALLENGE_SECS = 90;
+const STORE = 'dressup.v1', BEST = 'dressup.best.v1', SETS = 'dressup.sets.v1', PROFILE = 'dressup.profile.v1';
 const PRESETS = [
   {name: 'Temple morning', tag: 'temple', base: ['kurti-indigo', 'skirt-cream', 'hair-08', 'kolhapuri-drawn'], skin: 4},
   {name: 'Sangeet night', tag: 'festive', base: ['halter-red', 'skirt-cream', 'hair-09', 'jutti-maroon'], skin: 7},
@@ -65,7 +66,7 @@ function presetState(p) {
 const DEFAULT = presetState(PRESETS[1]);
 DEFAULT.skin = 3;
 let state = JSON.parse(JSON.stringify(DEFAULT));
-const ui = {tab: 'tops', sub: 'Tops', sel: null, cardLayout: []};
+const ui = {tab: 'tops', sub: 'Tops', sel: null, challenge: null, cardLayout: []};
 const hist = [], fut = [];
 let sets = store.get(SETS);
 if (!Array.isArray(sets)) sets = [];
@@ -269,14 +270,30 @@ function renderWires() {
 function renderTools() {
   const e = ui.sel && state.slots[ui.sel];
   $('tools').hidden = !e;
-  $('hint').hidden = !!e;
+  $('hint').hidden = !!e || !!ui.challenge;
   if (e) $('tName').textContent = byId[e.id].name;
   $('btnUndo').disabled = !hist.length;
   $('btnRedo').disabled = !fut.length;
 }
 
-/* ---------------------------------------------------------- portrait */
+/* ---------------------------------------------------------- profile: stats + portrait */
+function lookStats(st) {
+  const worn = Object.values(st.slots).map(e => byId[e.id]);
+  if (!worn.length) return {style: '—', charisma: 0, theme: null};
+  let best = null, bestN = 0;
+  for (const t of THEMES) {
+    const n = worn.filter(i => i.tags.includes(t.tag)).length;
+    if (n > bestN) { best = t; bestN = n; }
+  }
+  const basics = BASICS.filter(s => st.slots[s]).length / BASICS.length;
+  const charisma = Math.round(40 * basics + 35 * (bestN / worn.length) + 25 * Math.min(worn.length, 8) / 8);
+  return {style: best ? best.short : 'Free', charisma, theme: best};
+}
 function renderProfile() {
+  const s = lookStats(state);
+  $('stStyle').textContent = s.style;
+  $('stCharisma').textContent = s.charisma;
+  $('stSkin').textContent = TONES[state.skin][0];
   const hairs = ITEMS.filter(i => i.slot === 'hair'), cur = state.slots.hair && hairs.findIndex(h => h.id === state.slots.hair.id);
   $('hairLbl').textContent = state.slots.hair ? `HAIR ${cur + 1}/${hairs.length}` : 'NO HAIR';
   schedulePortrait();
@@ -367,6 +384,15 @@ function adjust(fn) {
   commit(); e.off.forEach(fn); renderLight();
 }
 function loadLook(st) { commit(); state = JSON.parse(JSON.stringify(st)); ui.sel = null; paintSkin(); render(); }
+function surprise() {
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const st = {skin: state.skin, hairFront: Math.random() < .3, slots: {}};
+  const put = it => { st.slots[it.slot] = {id: it.id, off: [blankOff(), blankOff()]}; };
+  for (const s of BASICS) put(pick(ITEMS.filter(i => i.slot === s)));
+  const extras = [...ACC_SLOTS].sort(() => Math.random() - .5);
+  for (const s of extras.slice(0, 3 + Math.floor(Math.random() * 3))) put(pick(ITEMS.filter(i => i.slot === s)));
+  loadLook(st);
+}
 function cycleHair(d) {
   const hairs = ITEMS.filter(i => i.slot === 'hair');
   const cur = state.slots.hair ? hairs.findIndex(h => h.id === state.slots.hair.id) : (d > 0 ? -1 : 0);
@@ -383,9 +409,11 @@ function redo() {
 }
 let toastT;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 1800); }
+function profile() { return store.get(PROFILE) || {name: '', group: ''}; }
 function saveSet() {
   if (!Object.keys(state.slots).length) { toast('Put something on first'); return; }
-  sets.unshift({name: `Look ${sets.length + 1}`, state: JSON.parse(snapshotState())});
+  const p = profile();
+  sets.unshift({name: p.name || `Look ${sets.length + 1}`, state: JSON.parse(snapshotState())});
   sets = sets.slice(0, 18); store.set(SETS, sets);
   toast('Saved to SETS ♥');
   if (ui.tab === 'sets') renderGrid();
@@ -513,11 +541,20 @@ $('tRotL').onclick = () => adjust(o => { o.dr -= 6; });
 $('tRotR').onclick = () => adjust(o => { o.dr += 6; });
 $('tFit').onclick = () => adjust(o => Object.assign(o, blankOff()));
 $('tRemove').onclick = () => takeOff(ui.sel);
+$('btnStar').onclick = surprise;
+$('btnHeart').onclick = saveSet;
 $('hairPrev').onclick = () => cycleHair(-1);
 $('hairNext').onclick = () => cycleHair(1);
 $('btnUndo').onclick = undo;
 $('btnRedo').onclick = redo;
 $('btnReset').onclick = () => { commit(); state.slots = {}; ui.sel = null; render(); };
+{
+  const p = profile();
+  $('inName').value = p.name || ''; $('inGroup').value = p.group || '';
+  const save = () => store.set(PROFILE, {name: $('inName').value.trim(), group: $('inGroup').value.trim()});
+  $('inName').addEventListener('input', save); $('inGroup').addEventListener('input', save);
+}
+
 /* ---------------------------------------------------------- modal */
 function openModal(title, bodyHTML, buttons) {
   $('mTitle').textContent = title;
@@ -545,13 +582,22 @@ async function lookCard() {
   x.drawImage(scene, 0, 0, SW, SH);
   x.save(); x.translate(BOX.x, BOX.y); x.scale(K, K); await drawDoll(x, state); x.restore();
   try { await document.fonts.load('600 30px "Pixelify Sans"'); } catch (e) {}
-  const bx = 28, by = 28, bw = 250, bh = 46;
+  const p = profile(), s = lookStats(state);
+  const rows = [['NAME', p.name || 'My doll'], ['GROUP', p.group || 'Kayboo'], ['STYLE', s.style], ['CHARISMA', String(s.charisma)]];
+  const bx = 28, by = 28, bw = 300, bh = 34 + rows.length * 34;
   x.fillStyle = '#b9d3b3'; x.fillRect(bx - 6, by - 6, bw + 12, bh + 12);
   x.fillStyle = '#ffffff'; x.fillRect(bx - 3, by - 3, bw + 6, bh + 6);
   x.fillStyle = '#8fb28a'; x.fillRect(bx, by, bw, bh);
   x.fillStyle = '#ffffff'; x.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
-  x.fillStyle = '#2f6b3a'; x.font = '600 24px "Pixelify Sans", sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
-  x.fillText('dress up kayboo', bx + bw / 2, by + bh / 2 + 1); x.textAlign = 'left';
+  x.fillStyle = '#e6efe3'; x.fillRect(bx + 3, by + 3, bw - 6, 22);
+  x.fillStyle = '#2f6b3a'; x.font = '500 15px "Pixelify Sans", sans-serif'; x.textBaseline = 'middle';
+  x.fillText('dress up kayboo · look card', bx + 12, by + 14);
+  rows.forEach(([k, v], i) => {
+    const yy = by + 46 + i * 34;
+    x.fillStyle = '#1d3b24'; x.font = '500 18px "Pixelify Sans", sans-serif'; x.fillText(k, bx + 14, yy);
+    x.fillStyle = '#2f6b3a'; x.font = '600 20px "Pixelify Sans", sans-serif'; x.textAlign = 'right';
+    x.fillText(String(v).toUpperCase().slice(0, 16), bx + bw - 14, yy); x.textAlign = 'left';
+  });
   return c;
 }
 async function saveLook() {
@@ -562,10 +608,77 @@ async function saveLook() {
     return;
   }
   const a = document.createElement('a'); a.className = 'px primary'; a.href = url;
-  a.download = 'dress-up-kayboo.png'; a.textContent = 'DOWNLOAD';
+  a.download = `${(profile().name || 'my-look').replace(/[^\w-]+/g, '-').toLowerCase()}.png`; a.textContent = 'DOWNLOAD';
   openModal('Save look', `<img class="snap" src="${url}" alt="Your doll's look card"><p>Download the card, or keep the outfit in SETS to wear again.</p>`,
     [['Add to sets', saveSet], {el: a}]);
 }
+
+/* ---------------------------------------------------------- style challenge */
+function bestScores() { return store.get(BEST) || {}; }
+function chooseTheme() {
+  const best = bestScores();
+  openModal('Style challenge', `<p>Pick a theme. You have ${CHALLENGE_SECS} seconds to dress her for it. Pieces that suit the theme score most, and a full look (top, bottom, hair, shoes) earns a bonus.</p>
+    <div class="themes">${THEMES.map(t => `<button class="px" data-theme="${t.tag}">${esc(t.name)}<small>${best[t.tag] ? 'Best ' + best[t.tag] : esc(t.hint)}</small></button>`).join('')}
+    <button class="px" data-theme="random">Random theme<small>Feeling lucky</small></button></div>`, [['Cancel', null]]);
+  $('mBody').querySelectorAll('[data-theme]').forEach(b => b.onclick = () => {
+    closeModal();
+    const t = b.dataset.theme === 'random' ? THEMES[Math.floor(Math.random() * THEMES.length)] : THEMES.find(x => x.tag === b.dataset.theme);
+    startChallenge(t);
+  });
+}
+function startChallenge(theme) {
+  commit(); state.slots = {}; ui.sel = null; render();
+  ui.challenge = {theme, ends: Date.now() + CHALLENGE_SECS * 1000};
+  $('bTheme').textContent = theme.name; $('bHint').textContent = theme.hint;
+  $('banner').hidden = false; $('hint').hidden = true;
+  clearInterval(ui.timer); ui.timer = setInterval(tick, 250); tick();
+}
+function tick() {
+  const c = ui.challenge; if (!c) return;
+  const left = Math.max(0, Math.ceil((c.ends - Date.now()) / 1000));
+  $('bClock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('bClock').classList.toggle('low', left <= 10);
+  if (left === 0) judge();
+}
+function stopChallenge() { clearInterval(ui.timer); ui.challenge = null; $('banner').hidden = true; renderTools(); }
+function judge() {
+  const c = ui.challenge; if (!c) return;
+  const left = Math.max(0, Math.ceil((c.ends - Date.now()) / 1000));
+  stopChallenge();
+  const tag = c.theme.tag, rows = [];
+  let score = 0, max = 0;
+  const slotsAll = [...new Set(ITEMS.map(i => i.slot))];
+  for (const slot of slotsAll) if (ITEMS.some(i => i.slot === slot && i.tags.includes(tag))) max += 10;
+  max += BASICS.length * 5;
+  for (const e of Object.values(state.slots)) {
+    const it = byId[e.id], fit = it.tags.includes(tag), pts = fit ? 10 : 1;
+    score += pts; rows.push([it.name + (fit ? '' : ' (off-theme)'), pts]);
+  }
+  const basics = BASICS.filter(s => state.slots[s]).length;
+  if (basics) { score += basics * 5; rows.push([`Complete look (${basics} of ${BASICS.length} basics)`, basics * 5]); }
+  const speed = Object.keys(state.slots).length >= 3 ? Math.floor(left / 6) : 0;
+  if (speed) { score += speed; rows.push(['Time bonus', speed]); }
+  const ratio = (score - speed) / max;
+  const stars = ratio >= .7 ? 3 : ratio >= .45 ? 2 : ratio > 0 ? 1 : 0;
+  const best = bestScores(), prev = best[tag] || 0, isBest = score > prev;
+  if (isBest) { best[tag] = score; store.set(BEST, best); }
+  const msg = ['Nothing on yet. Try again!', 'A good start.', 'Looking great!', 'Showstopper!'][stars];
+  openModal(c.theme.name, `<div class="stars">${[1, 2, 3].map(n => `<i class="pxi${n <= stars ? '' : ' off'}" data-px="star"></i>`).join('')}</div>
+    <div class="score">${score}</div><p><strong>${msg}</strong> ${isBest && score ? 'New best for this theme.' : prev ? 'Best: ' + prev + '.' : ''}</p>
+    <ul class="rows">${rows.map(([n, p]) => `<li><span>${esc(n)}</span><b>+${p}</b></li>`).join('') || '<li><span>No items worn</span><b>0</b></li>'}</ul>`,
+    [['Keep styling', null], ['Play again', chooseTheme, true]]);
+  if (stars === 3) confetti();
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = $('confetti'), cols = ['#2f6b3a', '#8fb28a', '#b9d3b3', '#ffffff', '#f2c94c', '#e98a86'];
+  box.innerHTML = Array.from({length: 60}, (_, i) =>
+    `<i style="left:${Math.random() * 100}%;background:${cols[i % cols.length]};animation-delay:${Math.random() * .6}s;animation-duration:${1.8 + Math.random() * 1.4}s"></i>`).join('');
+  setTimeout(() => { box.innerHTML = ''; }, 3600);
+}
+$('btnChallenge').onclick = chooseTheme;
+$('bDone').onclick = judge;
+$('bQuit').onclick = stopChallenge;
 
 /* ---------------------------------------------------------- boot */
 function start(data) {
