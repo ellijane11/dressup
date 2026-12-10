@@ -16,6 +16,7 @@ from scipy import ndimage as ndi
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clean import clean  # noqa: E402
 import bangles  # noqa: E402
+import halter  # noqa: E402
 import cola  # noqa: E402
 import shoes  # noqa: E402
 
@@ -295,9 +296,7 @@ d_eyes = eye_centroids(dd_rgb, 0, D["W"], 120, 260)
 nine = np.asarray(Image.open(RAW / "9.png").convert("RGB")).astype(int)
 n_mn, n_mx = nine.min(axis=2), nine.max(axis=2)
 n_fg = ~((n_mn > 232) & (n_mx - n_mn < 20))
-TOPS9 = [((0, 384), "kurti-indigo", "Indigo Kurti", ["festive", "temple", "college", "brunch"]),
-         ((384, 768), "halter-blue", "Indigo Halter", ["party", "brunch", "college", "street"]),
-         ((768, 1152), "halter-red", "Maroon Halter", ["party", "festive", "brunch", "garden"])]
+TOPS9 = [((0, 384), "kurti-indigo", "Indigo Kurti", ["festive", "temple", "college", "brunch"])]
 for (cx0, cx1), id_, name, tags in TOPS9:
     col = n_fg[:, cx0:cx1]
     rows9 = np.nonzero(col.any(axis=1))[0]
@@ -352,6 +351,16 @@ for (cx0, cx1), id_, name, tags in TOPS9:
     im.save(ASSETS / f"{id_}.webp", "WEBP", quality=92, method=6)
     print(f"  top {id_}: sx={sx:.3f} sy={sy:.3f} -> {tw}x{th} at ({cx_d:.0f},{cy_d:.0f})")
     add(id_, name, "dresses", "Tops", "top", id_, {"cx": cx_d, "cy": cy_d, "w": tw, "rot": 0}, tags, Z["top"])
+
+# halters: from the clean product picture (raw/halter-src.png), fitted to the doll; indigo is a recolour
+for id_, name, tags, target in (
+        ("halter-blue", "Indigo Halter", ["party", "brunch", "college", "street"], (35, 44, 91)),
+        ("halter-red", "Maroon Halter", ["party", "festive", "brunch", "garden"], None)):
+    arr, hx0, hy0 = halter.build(RAW / "halter-src.png", BODY_A, target)
+    Image.fromarray(arr, "RGBA").save(ASSETS / f"{id_}.webp", "WEBP", quality=92, method=6)
+    th, tw = arr.shape[:2]
+    print(f"  top {id_}: {tw}x{th} at ({hx0},{hy0})")
+    add(id_, name, "dresses", "Tops", "top", id_, {"cx": hx0 + tw / 2, "cy": hy0 + th / 2, "w": tw, "rot": 0}, tags, Z["top"])
 
 # ---- bottoms: waistband scaled to the doll's waist, hem to the ankles (separate x / y scale)
 def fit_bottom(fn, id_, name, tags, waist_w, top_y, hem_y, cx=380):

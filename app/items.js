@@ -30,9 +30,9 @@ window.ITEMS = [
   "slot": "top",
   "src": "halter-blue",
   "fit": {
-   "cx": 385.5,
-   "cy": 504.5,
-   "w": 245.0,
+   "cx": 377.5,
+   "cy": 536.5,
+   "w": 289.0,
    "rot": 0.0
   },
   "tags": [
@@ -51,9 +51,9 @@ window.ITEMS = [
   "slot": "top",
   "src": "halter-red",
   "fit": {
-   "cx": 386.5,
-   "cy": 504.0,
-   "w": 247.0,
+   "cx": 377.5,
+   "cy": 536.5,
+   "w": 289.0,
    "rot": 0.0
   },
   "tags": [

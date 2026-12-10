@@ -238,7 +238,9 @@ button.px:disabled { opacity: .45; cursor: default; transform: none; }
 }
 .tile { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 0 !important; text-align: center; color: var(--ink) !important; }
 .tile .thumb { aspect-ratio: 1; display: grid; place-items: center; padding: 10px; background: var(--paper); border-bottom: 2px solid var(--mint); }
+.tile .thumb { position: relative; overflow: hidden; }
 .tile .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tile .thumb > img:only-child { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); max-width: none; max-height: none; }
 .tile .thumb.pair { grid-template-columns: 1fr 1fr; gap: 4px; }
 .tile > span { font-family: var(--txt); font-weight: 700; font-size: 12px; letter-spacing: 0; padding: 0 6px 7px; line-height: 1.2; }
 .tile[aria-pressed="true"] { --b: var(--leaf); --shade: var(--sage2); }
